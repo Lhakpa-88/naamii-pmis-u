@@ -2,6 +2,7 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { randomBytes, scryptSync } from "node:crypto";
 import pg from "pg";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -29,11 +30,39 @@ export function loadEnv() {
 export const DEFAULT_PORT = process.env.PMIS_PGPORT || "5433";
 export const DEFAULT_DB = "naamii_pmis";
 
-export function adminUrl(database = DEFAULT_DB) {
+/**
+ * Admin connection string. With no argument it is exactly DATABASE_ADMIN_URL —
+ * including the database it names — so pointing that variable at another
+ * database really does target that database. Pass a name only to reach a
+ * different database on the same server (e.g. "postgres" for maintenance).
+ */
+export function adminUrl(database) {
   const base = process.env.DATABASE_ADMIN_URL || `postgres://postgres@127.0.0.1:${DEFAULT_PORT}/${DEFAULT_DB}`;
   const u = new URL(base);
-  u.pathname = `/${database}`;
+  if (database) u.pathname = `/${database}`;
   return u.toString();
+}
+
+/** Name of the database the admin connection targets. */
+export function targetDatabase() {
+  return decodeURIComponent(new URL(adminUrl()).pathname.slice(1)) || DEFAULT_DB;
+}
+
+/**
+ * Has anyone entered data through the application in this database?
+ * (The seed and migrations write no audit rows with a user; people do.)
+ * False when the database or its tables do not exist yet.
+ */
+export async function hasEnteredData() {
+  const target = targetDatabase();
+  const exists = await withClient(adminUrl("postgres"), async (c) =>
+    (await c.query("SELECT 1 FROM pg_database WHERE datname = $1", [target])).rowCount > 0);
+  if (!exists) return false;
+  return withClient(adminUrl(), async (c) => {
+    const table = await c.query("SELECT to_regclass('public.audit_log') AS t");
+    if (!table.rows[0].t) return false;
+    return (await c.query("SELECT 1 FROM audit_log WHERE actor_user_id IS NOT NULL LIMIT 1")).rowCount > 0;
+  });
 }
 
 export function appUrl() {
@@ -51,7 +80,14 @@ export async function withClient(connectionString, fn) {
 }
 
 export async function ensureDatabase() {
-  const target = new URL(adminUrl()).pathname.slice(1);
+  const target = targetDatabase();
+  // A hosted database (Neon, Azure) already exists and may not expose the "postgres" maintenance database.
+  try {
+    await withClient(adminUrl(), (c) => c.query("SELECT 1"));
+    return;
+  } catch (err) {
+    if (err.code !== "3D000") throw err; // 3D000 = the database does not exist yet
+  }
   await withClient(adminUrl("postgres"), async (c) => {
     const { rowCount } = await c.query("SELECT 1 FROM pg_database WHERE datname = $1", [target]);
     if (!rowCount) {
@@ -62,7 +98,7 @@ export async function ensureDatabase() {
 }
 
 export async function dropDatabase() {
-  const target = new URL(adminUrl()).pathname.slice(1);
+  const target = targetDatabase();
   await withClient(adminUrl("postgres"), async (c) => {
     await c.query(
       `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`,
@@ -113,6 +149,10 @@ export async function migrate() {
 }
 
 export async function seed() {
+  // The demo seed TRUNCATEs every table first.
+  if (process.env.PMIS_CONFIRM_RESET !== targetDatabase() && (await hasEnteredData())) {
+    throw new Error(`Refusing to seed "${targetDatabase()}": people have entered data into it and the demo seed replaces everything. Set PMIS_CONFIRM_RESET=${targetDatabase()} to confirm.`);
+  }
   const sql = readFileSync(resolve(DB_DIR, "seed", "demo.sql"), "utf8");
   await withClient(adminUrl(), async (c) => {
     await c.query("BEGIN");
@@ -129,4 +169,12 @@ export async function seed() {
 
 function quoteIdent(s) {
   return '"' + String(s).replace(/"/g, '""') + '"';
+}
+
+/** scrypt password hash in the format the web application verifies (app/src/lib/auth/passwords.ts). */
+export function hashPassword(password) {
+  const N = 16384, r = 8, p = 1;
+  const salt = randomBytes(16);
+  const key = scryptSync(String(password).normalize("NFKC"), salt, 32, { N, r, p });
+  return ["scrypt", N, r, p, salt.toString("base64"), key.toString("base64")].join("$");
 }

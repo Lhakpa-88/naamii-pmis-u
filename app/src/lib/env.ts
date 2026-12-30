@@ -28,6 +28,15 @@ export const env = {
   get demoBanner(): boolean {
     return (process.env.PMIS_DEMO_BANNER ?? "true").toLowerCase() !== "false";
   },
+  /** Shared secret for the data agent endpoint; null (endpoint switched off) unless at least 32 characters long. */
+  get agentToken(): string | null {
+    const t = (process.env.PMIS_AGENT_TOKEN ?? "").trim();
+    return t.length >= 32 ? t : null;
+  },
+  /** E-mail of the Finance & Operations account the data agent writes as. */
+  get agentUser(): string {
+    return (process.env.PMIS_AGENT_USER ?? "data-agent@pmis.internal").trim().toLowerCase();
+  },
   get isProduction(): boolean {
     return process.env.NODE_ENV === "production";
   },

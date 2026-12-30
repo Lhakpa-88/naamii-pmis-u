@@ -24,6 +24,19 @@ export interface ImportOutcome {
   warnings: string[];
 }
 
+/** A source file the data agent read to build the workbook (shown on the Data Agent page). */
+export interface AgentSource { name: string; path: string | null; hash: string | null; status: "success" | "unchanged" | "failed"; rows: number; message: string | null }
+/** Something the data agent could not decide by itself and leaves for Finance & Operations. */
+export interface AgentFinding { code: string; message: string; source: string | null; sheet: string | null; field: string | null }
+/** What the data agent reports alongside the workbook it built. */
+export interface AgentReport { summary: string | null; sources: AgentSource[]; findings: AgentFinding[] }
+
+export interface ImportOptions {
+  /** How the import was started. Uploads made by a person are "manual_upload" (the default). */
+  trigger?: "manual_upload" | "schedule" | "sync_now";
+  agent?: AgentReport;
+}
+
 const MAX_ROWS_PER_SHEET = 5000;
 const MAX_ISSUES_SHOWN = 200;
 
@@ -46,7 +59,7 @@ function cellValue(cell: ExcelJS.Cell): unknown {
 
 interface ReadSheet { spec: SheetSpec; rows: { row: number; raw: Record<string, unknown> }[] }
 
-export async function runImport(user: CurrentUser, fileName: string, data: ArrayBuffer, checkOnly: boolean): Promise<ImportOutcome> {
+export async function runImport(user: CurrentUser, fileName: string, data: ArrayBuffer, checkOnly: boolean, opts: ImportOptions = {}): Promise<ImportOutcome> {
   const issues: ImportIssue[] = [];
   const warnings: string[] = [];
   const results: SheetResult[] = [];
@@ -168,27 +181,71 @@ export async function runImport(user: CurrentUser, fileName: string, data: Array
     }
   }
 
-  if (!checkOnly) await logRun(user, runId, fileName, saved, results, issues);
+  if (!checkOnly) await logRun(user, runId, fileName, saved, results, issues, opts);
   return outcome(issues.length === 0);
 }
 
 /** Record the upload (and its problems) so Finance & Operations can see it under Data Imports / Data Quality. */
-async function logRun(user: CurrentUser, runId: string, fileName: string, saved: boolean, results: SheetResult[], issues: ImportIssue[]) {
+async function logRun(user: CurrentUser, runId: string, fileName: string, saved: boolean, results: SheetResult[], issues: ImportIssue[], opts: ImportOptions) {
   const rows = results.reduce((n, r) => n + r.inserted + r.updated, 0);
+  const agent = opts.agent;
+  const who = agent ? "Data agent" : `Excel upload by ${user.name}`;
+  const note = saved ? `${who}: ${rows} rows saved` : `${who}: rejected, ${issues.length} problem${issues.length === 1 ? "" : "s"} — nothing saved`;
+  const sources = agent?.sources ?? [];
   await withUser(user.id, async (q: Queryable) => {
     await q.query(
       `INSERT INTO import_runs (id, finished_at, triggered_by, triggered_by_user, status, files_total, files_changed, files_unchanged, files_failed, notes)
-       VALUES ($1, now(), 'manual_upload', $2, $3, 1, $4, 0, $5, $6)`,
-      [runId, user.id, saved ? "success" : "failed", saved ? 1 : 0, saved ? 0 : 1,
-       saved ? `Excel upload by ${user.name}: ${rows} rows saved` : `Excel upload by ${user.name}: rejected, ${issues.length} problem${issues.length === 1 ? "" : "s"} — nothing saved`]);
-    await q.query(
-      "INSERT INTO import_files (import_run_id, source_file, status, rows_upserted, message) VALUES ($1, $2, $3, $4, $5)",
-      [runId, fileName, saved ? "success" : "failed", saved ? rows : 0,
-       results.map((r) => `${r.sheet}: ${r.rows} rows`).join("; ") || null]);
+       VALUES ($1, now(), $2, $3, $4, $5, $6, $7, $8, $9)`,
+      agent
+        ? [runId, opts.trigger ?? "schedule", user.id, saved ? "success" : "failed", sources.length,
+           sources.filter((s) => s.status === "success").length, sources.filter((s) => s.status === "unchanged").length,
+           sources.filter((s) => s.status === "failed").length + (saved ? 0 : 1), [note, agent.summary].filter(Boolean).join(". ")]
+        : [runId, opts.trigger ?? "manual_upload", user.id, saved ? "success" : "failed", 1, saved ? 1 : 0, 0, saved ? 0 : 1, note]);
+    await logAgentReport(q, runId, agent);
+    if (!agent || !saved) {
+      await q.query(
+        "INSERT INTO import_files (import_run_id, source_file, status, rows_upserted, message) VALUES ($1, $2, $3, $4, $5)",
+        [runId, fileName, saved ? "success" : "failed", saved ? rows : 0,
+         results.map((r) => `${r.sheet}: ${r.rows} rows`).join("; ") || null]);
+    }
     for (const i of issues.slice(0, 500)) {
       await q.query(
         "INSERT INTO import_errors (import_run_id, source_file, source_sheet, source_row, field, error_code, message) VALUES ($1, $2, $3, $4, $5, $6, $7)",
         [runId, fileName, i.sheet, i.row, i.field, i.code, i.message]);
     }
+  });
+}
+
+/** The files the data agent read and the questions it leaves for Finance & Operations. */
+async function logAgentReport(q: Queryable, runId: string, agent: AgentReport | undefined) {
+  if (!agent) return;
+  for (const s of agent.sources) {
+    await q.query(
+      "INSERT INTO import_files (import_run_id, source_file, source_path, content_hash, status, rows_upserted, message) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+      [runId, s.name, s.path, s.hash, s.status, s.rows, s.message]);
+  }
+  for (const f of agent.findings) {
+    await q.query(
+      "INSERT INTO import_errors (import_run_id, source_file, source_sheet, field, error_code, message) VALUES ($1, $2, $3, $4, $5, $6)",
+      [runId, f.source ?? "Data agent", f.sheet, f.field, f.code, f.message]);
+  }
+}
+
+/**
+ * The data agent looked at its sources and found nothing to import (nothing
+ * changed, or it could not read anything). Recorded so the Data Agent page
+ * shows that it ran.
+ */
+export async function recordAgentCheck(user: CurrentUser, agent: AgentReport, trigger: "schedule" | "sync_now"): Promise<void> {
+  const failed = agent.sources.filter((s) => s.status === "failed").length;
+  const status = agent.sources.length > 0 && failed === agent.sources.length ? "failed" : "unchanged";
+  await withUser(user.id, async (q: Queryable) => {
+    const runId = randomUUID();
+    await q.query(
+      `INSERT INTO import_runs (id, finished_at, triggered_by, triggered_by_user, status, files_total, files_changed, files_unchanged, files_failed, notes)
+       VALUES ($1, now(), $2, $3, $4, $5, 0, $6, $7, $8)`,
+      [runId, trigger, user.id, status, agent.sources.length, agent.sources.length - failed, failed,
+       ["Data agent: nothing new to import", agent.summary].filter(Boolean).join(". ")]);
+    await logAgentReport(q, runId, agent);
   });
 }

@@ -1,0 +1,50 @@
+{
+  "_about": "Example only. Copy to agent/config.local.json (which git ignores) and fill in. Never commit real paths, names, figures or tokens.",
+  "onedriveRoot": "C:\\Users\\you\\OneDrive - Your Organisation",
+  "agentUser": "data-agent@pmis.internal",
+  "includeStaffCost": true,
+  "targets": [
+    { "name": "local", "url": "http://localhost:3000", "token": "the same value as PMIS_AGENT_TOKEN on that server" },
+    { "name": "cloud", "url": "https://your-pmis.example.org", "tokenEnv": "PMIS_AGENT_TOKEN_CLOUD", "enabled": false }
+  ],
+  "organization": { "name": "Example Research Institute", "short_name": "ERI" },
+  "labs": [
+    { "code": "LAB-A", "name": "Example Lab A", "pi_email": "pi.a@example.org" }
+  ],
+  "users": [
+    { "email": "finance@example.org", "name": "Finance Officer", "role": "admin" },
+    { "email": "pi.a@example.org", "name": "Dr. Example PI", "role": "pi", "lab": "LAB-A" }
+  ],
+  "sources": [
+    { "kind": "contract-list", "path": "Finance/Project budgets.xlsx", "sheet": "Sheet1" },
+    { "kind": "fund-report", "path": "PI Reports/Lab A fund report.xlsx", "sheet": "Lab A FY" },
+    { "kind": "staff-plan", "path": "PI Reports/Lab A staff plan.xlsx", "sheet": "Forecast", "rolesSheet": "Staff" }
+  ],
+  "watchFolders": [
+    { "path": "Projects/Active", "ignore": ["Templates"] }
+  ],
+  "ignore": ["Lab pool"],
+  "findings": [
+    { "code": "NEEDS_REVIEW", "source": "Agent setup", "message": "A standing note that stays on the Data Agent page until you remove it from this file." }
+  ],
+  "projects": [
+    {
+      "code": "EX-001",
+      "name": "Example project",
+      "lab": "LAB-A",
+      "pi_email": "pi.a@example.org",
+      "lead_email": null,
+      "funder": "Example Funder",
+      "project_type": "Research Grant",
+      "status": "active",
+      "currency": "NPR",
+      "start_date": "2026-01-01",
+      "end_date": "2026-12-31",
+      "budget_code": "EX-001-CONTRACT",
+      "aliases": ["Example project (EX-001)", "EX-1"],
+      "folders": ["Example project"],
+      "financials": [{ "month": "2025-12", "actual": 100000 }],
+      "description": "Where the figures come from."
+    }
+  ]
+}

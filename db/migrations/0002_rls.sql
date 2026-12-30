@@ -40,7 +40,7 @@ LANGUAGE sql STABLE AS $$ SELECT app.current_user_role() IN ('ed', 'admin') $$;
 -- Called before app.user_id is set, so it must bypass RLS (definer) — but it
 -- only ever returns the caller's own matching, active row.
 CREATE OR REPLACE FUNCTION app.resolve_user(p_email text, p_entra_oid text DEFAULT NULL)
-RETURNS TABLE (id uuid, email citext, name text, role user_role, lab_id uuid, entra_object_id text)
+RETURNS TABLE (id uuid, email text, name text, role user_role, lab_id uuid, entra_object_id text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, app AS $$
 BEGIN
   RETURN QUERY
@@ -48,7 +48,7 @@ BEGIN
   FROM users u
   WHERE u.active
     AND ((p_entra_oid IS NOT NULL AND u.entra_object_id = p_entra_oid)
-         OR (p_email IS NOT NULL AND u.email = p_email::citext))
+         OR (p_email IS NOT NULL AND lower(u.email) = lower(btrim(p_email))))
   ORDER BY (u.entra_object_id = p_entra_oid) DESC NULLS LAST
   LIMIT 1;
 END $$;

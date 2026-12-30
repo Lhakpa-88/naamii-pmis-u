@@ -29,6 +29,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Everything except sign-in, Easy Auth endpoints and static assets.
-  matcher: ["/((?!login|\\.auth|_next/static|_next/image|favicon\\.ico|brand/).*)"],
+  // Everything except sign-in, Easy Auth endpoints, static assets and the data
+  // agent endpoint (which has no browser session: it checks its own token).
+  matcher: ["/((?!login|\\.auth|api/agent/|_next/static|_next/image|favicon\\.ico|brand/).*)"],
 };

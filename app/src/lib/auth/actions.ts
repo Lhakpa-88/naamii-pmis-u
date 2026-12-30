@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { anonymousQuery, withUser } from "../db";
 import { env } from "../env";
 import { requireUser } from "./current-user";
-import { passwordProblem } from "./passwords";
+import { changeOwnPassword, checkLogin, passwordProblem } from "./passwords";
 import { SESSION_COOKIE, createSessionValue, sessionCookieOptions } from "./session";
 
 /** Sign in with user ID (e-mail) and password. */
@@ -14,14 +14,12 @@ export async function signInWithPassword(formData: FormData) {
   const password = String(formData.get("password") ?? "");
   if (!userId || !password) redirect("/login?error=missing");
 
-  // The database checks the password; it never says whether the user ID exists.
-  const { rows } = await anonymousQuery<{ user_id: string | null; must_change: boolean; status: string }>(
-    "SELECT user_id, must_change, status FROM app.password_login($1, $2)", [userId.slice(0, 254), password.slice(0, 200)]);
-  const result = rows[0];
-  if (!result?.user_id) redirect(`/login?error=${result?.status === "locked" ? "locked" : "invalid"}`);
+  // The answer never says whether the user ID exists.
+  const result = await checkLogin({ query: anonymousQuery }, userId.slice(0, 254), password.slice(0, 200));
+  if (result.status !== "ok") redirect(`/login?error=${result.status}`);
 
-  (await cookies()).set(SESSION_COOKIE, createSessionValue(result.user_id), sessionCookieOptions());
-  redirect(result.must_change ? "/account/password" : "/");
+  (await cookies()).set(SESSION_COOKIE, createSessionValue(result.userId), sessionCookieOptions());
+  redirect(result.mustChange ? "/account/password" : "/");
 }
 
 /** Development sign-in: a user ID (Admin / PI / PM / ED, or an e-mail) and no password. Never available in production. */
@@ -65,8 +63,7 @@ export async function changePasswordAction(formData: FormData) {
   if (problem) fail(problem);
   if (next === current) fail("The new password must be different from the current one.");
 
-  const ok = await withUser(user.id, async (q) =>
-    (await q.query<{ ok: boolean }>("SELECT app.change_own_password($1, $2) AS ok", [current, next])).rows[0]?.ok);
+  const ok = await withUser(user.id, (q) => changeOwnPassword(q, current, next));
   if (!ok) fail("The current password is not correct.");
   redirect("/?password=changed");
 }

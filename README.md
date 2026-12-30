@@ -12,7 +12,9 @@ Finance & Operations — enforced in the database with PostgreSQL Row Level Secu
 ## Quick start (local, no Docker needed)
 
 Prerequisites: Node 20+ and PostgreSQL 16 binaries (`sudo apt install postgresql-16` on Ubuntu;
-`brew install postgresql@16` on macOS). No real NAAMII data is used.
+`brew install postgresql@16` on macOS). No real NAAMII data is used. PMIS needs **no PostgreSQL
+extensions** (no citext, no pgcrypto), so it also runs on Windows PCs where Smart App Control blocks
+unsigned extension libraries.
 
 ```bash
 npm install
@@ -35,8 +37,9 @@ The demo accounts all share the demo password written at the end of `db/seed/dem
 | `lead.gamma.demo@naamii-demo.test` | Project Lead | Project Gamma only |
 | `admin.demo@naamii-demo.test` | Admin | Everything + Administration pages |
 
-**Passwords.** Only a salted bcrypt hash is stored, in a table the web application’s database role
-cannot read (`db/migrations/0009_password_login.sql`). Finance & Operations sets a person’s first
+**Passwords.** Only a salted scrypt hash is stored (computed by the application with Node’s built-in
+crypto), in a table the web application’s database role cannot read directly
+(`db/migrations/0009_password_login.sql`, `0011_no_extensions.sql`). Finance & Operations sets a person’s first
 password (and resets a forgotten one) under Users & Roles; the person must replace it at first sign-in
 and can change it later from the header. Five wrong passwords lock an account for 15 minutes; a reset
 unlocks it. Sessions last 8 hours. For the very first administrator of a real installation:
@@ -101,6 +104,17 @@ change shows up everywhere at once. A lab that still has projects cannot be dele
 Deleting a lab keeps its people and only clears their link to it. Other roles cannot change labs
 (Row Level Security), and every change is written to `audit_log`.
 
+## Data agent
+
+Under **Administration → Data Agent** Finance & Operations sees what the data agent last did: when it
+last checked, which source files it read, and what it could not decide by itself. The agent
+(`agent/sync.mjs`) runs on the computer that holds the finance workbooks, reads them (never writes),
+and posts one workbook in the template layout to `POST /api/agent/sync`, where it goes through the same
+importer as an upload under Data Entry — same validation, same all-or-nothing save, same audit trail.
+The endpoint exists only when `PMIS_AGENT_TOKEN` is set, and acts as a dedicated Finance & Operations
+account that has no password. Which workbook label maps to which project lives in a private config that
+is not in this repository. See [`agent/README.md`](agent/README.md).
+
 ## Tests
 
 ```bash
@@ -158,6 +172,28 @@ Western grouping. Each project stores its own currency. Fiscal-year labels follo
 | --- | --- |
 | `demo` | Sign-in page lists the fictional demo accounts (only `@naamii-demo.test` users can ever be chosen). Local/dev only. |
 | `entra` | Azure App Service built-in authentication validates the Microsoft Entra ID token and forwards the principal; the app maps e-mail/object-id → PMIS user (`app.resolve_user`). Unmapped staff see a friendly “no role yet” message. |
+
+## Deploying to Vercel + Neon
+
+GitHub Pages cannot run PMIS (it needs a server and a database). A small installation runs on
+Vercel (the app) with Neon (PostgreSQL):
+
+1. **Neon** — create a project (region near your users). Take the *direct* connection string of the owner role.
+2. **Schema** — from this repository, once and after every new migration:
+   `DATABASE_ADMIN_URL=<owner, direct> PMIS_APP_PASSWORD=<long random> PMIS_ETL_PASSWORD=<long random> npm run db:migrate`.
+   Do **not** seed demo data.
+3. **Vercel** — import the GitHub repository with **Root Directory = `app`** (`app/vercel.json` builds the
+   shared core first). Environment variables:
+   `DATABASE_URL` = `postgres://pmis_app:<PMIS_APP_PASSWORD>@<pooled host>/<database>?sslmode=require`,
+   `SESSION_SECRET` (long random), `PMIS_AUTH_MODE=password`, `PMIS_DEMO_BANNER=false`, and
+   `PMIS_AGENT_TOKEN` (long random) if the data agent is used.
+   **Never give the app the owner connection string**: the owner bypasses Row Level Security.
+4. **First administrator** — `DATABASE_ADMIN_URL=<owner> node agent/bootstrap-org.mjs` creates the labs and
+   accounts named in the agent config, then
+   `DATABASE_ADMIN_URL=<owner> PMIS_NEW_PASSWORD=<password> npm run db:set-password -- <e-mail>`.
+   Everyone else gets a first password under **Administration → Users & Roles** and must change it at first sign-in.
+
+Every push to the deployed branch rebuilds the site.
 
 ## Deploying to Azure (outline — Phase 4)
 

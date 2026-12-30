@@ -301,5 +301,8 @@ TRUNCATE TABLE audit_log RESTART IDENTITY;
 -- These are fictional accounts on the reserved .test domain. Never seed a
 -- production database with this file; real passwords are set under Users & Roles.
 -- ---------------------------------------------------------------------------
+-- (The value below is the scrypt hash of that demo password; hashes are made by the
+--  application, so the database needs no extension. To change the demo password, sign in
+--  and use "Change password", or run: npm run db:set-password.)
 INSERT INTO user_credentials (user_id, password_hash, must_change)
-SELECT id, crypt('Naamii-Demo-2026', gen_salt('bf', 8)), false FROM users;
+SELECT id, 'scrypt$16384$8$1$YXd94mGNmrhBU+tb+SGOMQ==$/VIANbLGTO15fVOh60ptE8ivq0hnVKlbQQTjIzFCQh0=', false FROM users;

@@ -3,7 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "description": "NAAMII Project Management Information System (PMIS) - role-based project portfolio and financial dashboard",
-  "workspaces": ["app", "packages/*", "db"],
+  "workspaces": [
+    "app",
+    "packages/*",
+    "db"
+  ],
   "scripts": {
     "dev": "npm run dev -w app",
     "build": "npm run build -w @naamii/core && npm run build -w app",
@@ -16,7 +20,11 @@
     "db:migrate": "npm run migrate -w @naamii/db",
     "db:seed": "npm run seed -w @naamii/db",
     "db:set-password": "node db/scripts/set-password.mjs",
-    "test:authz": "npm run test -w @naamii/db"
+    "test:authz": "npm run test -w @naamii/db",
+    "agent:sync": "node agent/sync.mjs",
+    "agent:bootstrap": "node agent/bootstrap-org.mjs"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }

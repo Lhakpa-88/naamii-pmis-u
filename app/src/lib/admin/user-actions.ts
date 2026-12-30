@@ -39,6 +39,7 @@ export async function saveUserAction(formData: FormData): Promise<void> {
       ? `${input!.name} was added. They can sign in with ${input!.email}${password ? " and the password you set" : ""}.`
       : `${input!.name} was updated${password ? " and the password was reset" : ""}${input!.active ? "" : "; they can no longer sign in"}.`;
   } catch (err) {
+    if ((err as { code?: string }).code === "42501") fail("Only Finance & Operations can set a password.");
     if (!(err instanceof UserError)) throw err;
     fail(err.message);
   }

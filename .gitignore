@@ -3,5 +3,11 @@ node_modules/
 .next/
 dist/
 .env
+.env.*
+!.env.example
+# Data agent: the real mapping (paths, project names, tokens) and what it read stay on this computer.
+agent/config.local.json
+agent/state/
+.vercel/
 *.log
 coverage/

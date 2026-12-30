@@ -3,8 +3,8 @@
 -- (utilisation, remaining, variances, health) are computed in @naamii/core.
 -- Run as the migration owner (superuser locally; the admin login on Azure).
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
-CREATE EXTENSION IF NOT EXISTS citext;
+-- No extensions: PMIS runs on a plain PostgreSQL 13+ (gen_random_uuid() is built in).
+-- See 0011_no_extensions.sql for why citext and pgcrypto are not used.
 
 CREATE SCHEMA IF NOT EXISTS app;   -- session context + security helpers
 
@@ -57,7 +57,7 @@ CREATE TABLE labs (
 
 CREATE TABLE users (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  email           citext NOT NULL UNIQUE,
+  email           text NOT NULL,              -- stored lower-case; unique regardless of case (index below)
   name            text NOT NULL,
   role            user_role NOT NULL,
   lab_id          uuid REFERENCES labs(id),   -- primary lab (PIs may have more via pi_lab)
@@ -66,6 +66,8 @@ CREATE TABLE users (
   created_at      timestamptz NOT NULL DEFAULT now(),
   updated_at      timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE UNIQUE INDEX users_email_lower_key ON users (lower(email));
 
 ALTER TABLE labs
   ADD CONSTRAINT labs_pi_user_fk FOREIGN KEY (pi_user_id) REFERENCES users(id);

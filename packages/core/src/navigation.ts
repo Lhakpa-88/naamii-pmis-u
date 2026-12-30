@@ -49,6 +49,7 @@ export function navItemsFor(role: Role): NavItem[] {
         { label: "Labs", href: "/labs", section: "Dashboard" },
         { label: "Projects", href: "/projects", section: "Dashboard" },
         { label: "Data Entry", href: "/data-entry", section: "Data" },
+        { label: "Data Agent", href: "/admin/agent", section: "Administration" },
         { label: "Data Imports", href: "/admin/data", section: "Administration" },
         { label: "Data Quality", href: "/admin/data-quality", section: "Administration" },
         { label: "Users & Roles", href: "/admin/users", section: "Administration" },

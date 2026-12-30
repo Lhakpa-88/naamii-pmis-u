@@ -11,7 +11,7 @@
 -- (app/src/lib/env.ts). These functions are only called in that mode.
 
 CREATE OR REPLACE FUNCTION app.dev_accounts()
-RETURNS TABLE (shortcut text, id uuid, name text, role user_role, email citext)
+RETURNS TABLE (shortcut text, id uuid, name text, role user_role, email text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, app AS $$
   SELECT DISTINCT ON (u.role)
          CASE u.role WHEN 'admin' THEN 'Admin' WHEN 'pi' THEN 'PI' WHEN 'project_lead' THEN 'PM' WHEN 'ed' THEN 'ED' END,
@@ -27,7 +27,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, app AS $$
   SELECT id FROM (
     SELECT a.id, 1 AS pref FROM app.dev_accounts() a WHERE lower(a.shortcut) = lower(btrim(p_user_id))
     UNION ALL
-    SELECT u.id, 2 FROM users u WHERE u.active AND u.email = btrim(p_user_id)::citext
+    SELECT u.id, 2 FROM users u WHERE u.active AND lower(u.email) = lower(btrim(p_user_id))
   ) hit ORDER BY pref LIMIT 1
 $$;
 
