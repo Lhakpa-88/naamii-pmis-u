@@ -35,12 +35,12 @@ export function StaffTable({ people, showProjects = true }: { people: StaffMembe
         <tbody>
           {people.map((p) => (
             <tr key={p.id} className={`border-t border-cool-200 align-top ${p.contract.status === "ended" && p.active ? "bg-[#fff8f8]" : ""}`}>
-              <td className="px-5 py-2">
+              <td className="min-w-[10rem] px-5 py-2">
                 <span className="font-medium text-ink">{p.name}</span>
                 {p.employmentType && p.employmentType !== "employee" ? <span className="ml-2 rounded bg-cool-100 px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-grey">{enumLabel(p.employmentType)}</span> : null}
                 {p.notes ? <p className="mt-0.5 text-[11.5px] text-grey">{p.notes}</p> : null}
               </td>
-              <td className="px-3 py-2 text-ink">{p.position ?? "—"}</td>
+              <td className="min-w-[9rem] px-3 py-2 text-ink">{p.position ?? "—"}</td>
               {showProjects ? (
                 <td className="px-3 py-2">
                   {p.projects.length === 0 ? <span className="text-grey">—</span> : (

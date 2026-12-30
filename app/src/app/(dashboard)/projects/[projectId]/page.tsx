@@ -151,27 +151,40 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[proj
               </tbody>
             </table>
           </Card>
-          <Card>
-            <CardHeader title="Project team" subtitle={p.team.some((m) => m.compensationVisible) ? "Compensation visible to Admin and the Executive Director" : "Compensation is restricted for your role"} />
-            <table className="w-full text-[13px]">
-              <thead className="bg-cool-100 text-[11.5px] uppercase tracking-wide text-grey">
-                <tr><th className="px-5 py-2 text-left font-semibold">Name</th><th className="px-3 py-2 text-left font-semibold">Position</th><th className="px-3 py-2 text-right font-semibold">Allocation</th><th className="px-3 py-2 text-left font-semibold">Contract until</th><th className="px-3 py-2 text-right font-semibold">Monthly cost</th></tr>
-              </thead>
-              <tbody>
-                {p.team.map((m) => (
-                  <tr key={m.id} className="border-t border-cool-200">
-                    <td className="px-5 py-2 text-ink">{m.personName}{m.supervisor ? <p className="text-[11.5px] text-grey">Supervisor: {m.supervisor}</p> : null}</td>
-                    <td className="px-3 py-2 text-grey">{m.roleTitle ?? "—"}</td>
-                    <td className="tnum px-3 py-2 text-right">{m.allocationPct === null ? "—" : `${m.allocationPct}%`}</td>
-                    <td className="px-3 py-2"><ContractCell end={m.contractEnd} state={m.contract} /></td>
-                    <td className="tnum px-3 py-2 text-right">{m.compensationVisible ? formatMoney(m.monthlyCost, m.currency ?? cur) : <span className="text-cool" title="Restricted">•••••</span>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
         </div>
       </div>
+
+      <Card className="mt-5">
+        <CardHeader title="Project team" subtitle={p.team.some((m) => m.compensationVisible) ? "Compensation visible to Admin and the Executive Director" : "Compensation is restricted for your role"} />
+        <div className="overflow-x-auto">
+          <table className="w-full text-[13px]">
+            <thead className="bg-cool-100 text-[11.5px] uppercase tracking-wide text-grey">
+              <tr>
+                <th scope="col" className="px-5 py-2 text-left font-semibold">Name</th>
+                <th scope="col" className="px-3 py-2 text-left font-semibold">Position</th>
+                <th scope="col" className="px-3 py-2 text-right font-semibold">Allocation</th>
+                <th scope="col" className="px-3 py-2 text-left font-semibold">Supervisor</th>
+                <th scope="col" className="px-3 py-2 text-left font-semibold">Joined</th>
+                <th scope="col" className="px-3 py-2 text-left font-semibold">Contract until</th>
+                <th scope="col" className="px-3 py-2 text-right font-semibold">Monthly cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              {p.team.length === 0 ? <tr><td colSpan={7} className="px-5 py-4 text-grey">No team members recorded.</td></tr> : p.team.map((m) => (
+                <tr key={m.id} className="border-t border-cool-200">
+                  <td className="px-5 py-2 font-medium text-ink">{m.personName}</td>
+                  <td className="px-3 py-2 text-ink">{m.roleTitle ?? "—"}</td>
+                  <td className="tnum px-3 py-2 text-right">{m.allocationPct === null ? "—" : `${m.allocationPct}%`}</td>
+                  <td className="px-3 py-2 text-grey">{m.supervisor ?? "—"}</td>
+                  <td className="tnum whitespace-nowrap px-3 py-2 text-grey">{formatDate(m.joinedOn)}</td>
+                  <td className="px-3 py-2"><ContractCell end={m.contractEnd} state={m.contract} /></td>
+                  <td className="tnum whitespace-nowrap px-3 py-2 text-right">{m.compensationVisible ? formatMoney(m.monthlyCost, m.currency ?? cur) : <span className="text-cool" title="Restricted">•••••</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
 
       <p className="mt-5 text-[11.5px] text-grey">Source: {p.summary.code} · figures as imported from Excel or entered in PMIS; every change is recorded in the audit log.</p>
     </>

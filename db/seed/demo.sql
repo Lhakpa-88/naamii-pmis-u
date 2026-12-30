@@ -301,8 +301,8 @@ CROSS JOIN (VALUES
   ('Meetings and events',              'Activities',           'expense',  30000, 0.85)
 ) AS t(line, category, kind, monthly, spend);
 
-INSERT INTO annual_accounts (fiscal_year, line, section, amount, audited, notes, source_file, imported_at, import_status)
-SELECT t.fy, t.line, t.section, t.amount, true, 'DEMO audited statements', 'DEMO audited statements.pdf', now(), 'success'
+INSERT INTO annual_accounts (fiscal_year, line, section, amount, audited, notes, source_file, source_row, imported_at, import_status)
+SELECT t.fy, t.line, t.section, t.amount, true, 'DEMO audited statements', 'DEMO audited statements.pdf', (row_number() OVER ())::int + 1, now(), 'success'
 FROM (VALUES
   ('2082/83', 'Total income',                   'income',      98500000),
   ('2082/83', 'Total expenditure',              'expenditure', 97200000),
