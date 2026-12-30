@@ -34,7 +34,7 @@ function age(from: Date, now: number): string {
 export default async function DataAgentPage() {
   const user = await requireRole("admin");
   const { runs, files, findings } = await withUser(user.id, (q) => loadAgentRuns(q));
-  const now = Date.now();
+  const now = new Date().getTime();
   const latest = runs[0];
   const lastUpdate = runs.find((r) => r.status === "success");
   const latestFiles = latest ? files.filter((f) => f.import_run_id === latest.id) : [];
