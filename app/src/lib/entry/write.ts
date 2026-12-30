@@ -1,5 +1,5 @@
 import "server-only";
-import type { EntryEntity, ParsedValue } from "@naamii/core";
+import type { EntryEntity, ParsedValue, ProjectEntryEntity } from "@naamii/core";
 import { sheetFor } from "@naamii/core";
 import type { Queryable } from "../db";
 
@@ -59,6 +59,9 @@ const KEEP_WHEN_BLANK: Record<EntryEntity, string[]> = {
   milestones: ["name", "status", "is_deliverable"],
   risks: ["issue", "risk_level", "status"],
   team: ["person_name"],
+  staff: ["name", "active"],
+  operations: ["line", "kind", "budget", "actual"],
+  accounts: ["fiscal_year", "line", "section", "amount", "audited"],
 };
 
 const TABLE: Record<EntryEntity, string> = {
@@ -67,6 +70,9 @@ const TABLE: Record<EntryEntity, string> = {
   milestones: "project_milestones",
   risks: "project_risks",
   team: "project_team_members",
+  staff: "staff",
+  operations: "operations_financials",
+  accounts: "annual_accounts",
 };
 
 function provCols(p: Provenance): Cols {
@@ -224,6 +230,46 @@ async function write(q: Queryable, entity: EntryEntity, v: Record<string, Parsed
     return result;
   }
 
+  // ---- Records that do not belong to a project -------------------------------
+  if (entity === "staff" || entity === "operations" || entity === "accounts") {
+    /** Form: update the row being edited, or add one. Import: add, or update the row with the same key. */
+    const save = async (key: Cols, cols: Cols, existingId: string | null = null): Promise<WriteResult> => {
+      const id = mode === "form" ? opts.id ?? null : existingId;
+      if (id) { await updateRow(q, table, id, { ...key, ...cols, ...prov }); return { id, action: "updated" }; }
+      if (mode === "form" || entity === "staff") return { id: await insertRow(q, table, { ...key, ...cols, ...prov }), action: "inserted" };
+      const r = await upsertRow(q, table, key, { ...cols, ...prov });
+      return { id: r.id, action: r.inserted ? "inserted" : "updated" };
+    };
+
+    if (entity === "staff") {
+      let labId: string | null | undefined = v.lab_code === null ? null : undefined;
+      if (typeof v.lab_code === "string") {
+        labId = ref.labs.get(lc(v.lab_code));
+        if (!labId) throw new EntryError("UNKNOWN_LAB", `Lab code “${v.lab_code}” was not found.`, "Lab code");
+      }
+      const cols = writable(entity, {
+        position: v.position, employment_type: v.employment_type, lab_id: labId, unit: v.unit, joined_on: v.joined_on,
+        contract_end: v.contract_end, supervisor_name: v.supervisor, email: v.email, active: v.active, notes: v.notes,
+      }, mode);
+      // A person is recognised by name, ignoring titles, case and punctuation (app.name_key).
+      const same = await q.query<{ id: string }>("SELECT id FROM staff WHERE app.name_key(name) = app.name_key($1) AND ($2::uuid IS NULL OR id <> $2::uuid)", [v.name, mode === "form" ? opts.id ?? null : null]);
+      if (mode === "form" && same.rowCount) throw new EntryError("DUPLICATE", `A staff member named “${String(v.name)}” already exists.`, "Name");
+      return save({ name: v.name }, cols, same.rows[0]?.id ?? null);
+    }
+
+    if (entity === "operations") {
+      const period = String(v.month);
+      let fy = ref.fiscalYears.get(period);
+      if (!fy) {
+        fy = (await q.query<{ fy: string }>("SELECT app.fiscal_year_label($1::date) AS fy", [period])).rows[0].fy;
+        ref.fiscalYears.set(period, fy);
+      }
+      return save({ line: v.line, financial_period: period }, { ...writable(entity, { category: v.category, kind: v.kind, budget: v.budget, actual: v.actual, notes: v.notes }, mode), fiscal_year: fy });
+    }
+
+    return save({ fiscal_year: v.fiscal_year, line: v.line }, writable(entity, { section: v.section, amount: v.amount, audited: v.audited, notes: v.notes }, mode));
+  }
+
   const project = opts.projectId
     ? { id: opts.projectId, currency: [...ref.projects.values()].find((p) => p.id === opts.projectId)?.currency ?? "NPR" }
     : resolveProject(ref, v.project_code);
@@ -285,7 +331,7 @@ async function write(q: Queryable, entity: EntryEntity, v: Record<string, Parsed
 }
 
 /** Delete one project-level record (never a project itself). */
-export async function deleteRecord(q: Queryable, entity: Exclude<EntryEntity, "projects">, id: string, projectId: string): Promise<void> {
+export async function deleteRecord(q: Queryable, entity: ProjectEntryEntity, id: string, projectId: string): Promise<void> {
   try {
     const { rowCount } = await q.query(`DELETE FROM ${TABLE[entity]} WHERE id = $1 AND project_id = $2`, [id, projectId]);
     if (!rowCount) throw new EntryError("NOT_PERMITTED", "This record no longer exists, or your role is not permitted to delete it.");
@@ -316,11 +362,17 @@ const READ_SQL: Record<EntryEntity, string> = {
          FROM project_team_members m JOIN projects p ON p.id = m.project_id
          LEFT JOIN project_team_compensation c ON c.team_member_id = m.id
          WHERE ($1::uuid IS NULL OR p.id = $1) ORDER BY p.code, m.person_name`,
+  staff: `SELECT s.id, s.name, s.position, s.employment_type, l.code AS lab_code, s.unit, s.joined_on, s.contract_end,
+                 s.supervisor_name AS supervisor, s.email, s.active, s.notes
+          FROM staff s LEFT JOIN labs l ON l.id = s.lab_id ORDER BY s.name`,
+  operations: `SELECT id, line, to_char(financial_period, 'YYYY-MM') AS month, category, kind, budget, actual, notes
+               FROM operations_financials ORDER BY financial_period, line`,
+  accounts: `SELECT id, fiscal_year, line, section, amount, audited, notes FROM annual_accounts ORDER BY fiscal_year DESC, line`,
 };
 
 /** Current records, keyed by the same field keys the template and forms use (RLS applies). */
 export async function loadEntryRows(q: Queryable, entity: EntryEntity, projectId: string | null = null): Promise<EntryRow[]> {
-  const { rows } = await q.query<EntryRow>(READ_SQL[entity], [projectId]);
+  const { rows } = await q.query<EntryRow>(READ_SQL[entity], sheetFor(entity).scope === "project" ? [projectId] : []);
   return rows;
 }
 

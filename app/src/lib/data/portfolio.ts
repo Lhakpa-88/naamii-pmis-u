@@ -1,6 +1,6 @@
 import "server-only";
 import {
-  aggregateTotals, daysRemaining, groupBy, isAtRisk, monthStart, projectAlerts, projectHealth,
+  aggregateTotals, contractState, daysRemaining, groupBy, isAtRisk, monthStart, projectAlerts, projectHealth,
   sumBy, utilizationPct,
   type Alert, type FinancialTotals, type Milestone, type MonthlyFinancial, type ProjectHealth,
   type ProjectStatus, type ProjectSummary, type Risk,
@@ -187,8 +187,11 @@ export async function loadProjectDetail(q: Queryable, projectId: string, today: 
      FROM project_financials WHERE project_id = $1 ORDER BY financial_period`, [projectId]);
   const ms = await q.query<MilestoneRow>(`SELECT id, project_id, name, due_date, completion_date, status, is_deliverable FROM project_milestones WHERE project_id = $1 ORDER BY due_date NULLS LAST, name`, [projectId]);
   const rs = await q.query<RiskRow>(`SELECT id, project_id, issue, risk_level, owner, due_date, status FROM project_risks WHERE project_id = $1 ORDER BY status, risk_level DESC`, [projectId]);
-  const team = await q.query<{ id: string; person_name: string; role_title: string | null; allocation_pct: number | null; monthly_cost: number | null; compensation_currency: string | null; compensation_visible: boolean }>(
-    `SELECT id, person_name, role_title, allocation_pct, monthly_cost, compensation_currency, compensation_visible FROM project_team_members_v WHERE project_id = $1 ORDER BY person_name`, [projectId]);
+  const team = await q.query<{ id: string; person_name: string; role_title: string | null; allocation_pct: number | null; monthly_cost: number | null; compensation_currency: string | null; compensation_visible: boolean;
+    staff_position: string | null; staff_contract_end: string | null; staff_supervisor: string | null; staff_joined_on: string | null }>(
+    `SELECT id, person_name, role_title, allocation_pct, monthly_cost, compensation_currency, compensation_visible,
+            staff_position, staff_contract_end, staff_supervisor, staff_joined_on
+     FROM project_team_members_v WHERE project_id = $1 ORDER BY person_name`, [projectId]);
   const monthly: MonthlyFinancial[] = fin.rows.map((f) => ({ period: f.period, fiscalYear: f.fiscal_year, budget: f.budget, actual: f.actual, committed: f.committed, forecast: f.forecast }));
   // Re-derive totals from the monthly rows so the detail page and the portfolio agree by construction.
   const totals = aggregateTotals(monthly, row.summary.totalBudget, monthStart(today));
@@ -198,7 +201,11 @@ export async function loadProjectDetail(q: Queryable, projectId: string, today: 
     monthly,
     milestones: ms.rows.map(toMilestone),
     risks: rs.rows.map(toRisk),
-    team: team.rows.map((t) => ({ id: t.id, personName: t.person_name, roleTitle: t.role_title, allocationPct: t.allocation_pct, monthlyCost: t.monthly_cost, currency: t.compensation_currency, compensationVisible: t.compensation_visible })),
+    team: team.rows.map((t) => ({
+      id: t.id, personName: t.person_name, roleTitle: t.role_title ?? t.staff_position, allocationPct: t.allocation_pct, monthlyCost: t.monthly_cost, currency: t.compensation_currency, compensationVisible: t.compensation_visible,
+      // From the person's staff record, when there is one.
+      supervisor: t.staff_supervisor, joinedOn: t.staff_joined_on, contractEnd: t.staff_contract_end, contract: contractState(t.staff_contract_end, today),
+    })),
   };
 }
 

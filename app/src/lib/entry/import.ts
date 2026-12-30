@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import ExcelJS from "exceljs";
-import { ENTRY_SHEETS, canEnterData, entrySheetsFor, isBlank, normalizeHeader, parseRecord, type CurrentUser, type ParsedValue, type SheetSpec } from "@naamii/core";
+import { ENTRY_SHEETS, canEnterData, entrySheetsFor, isBlank, normalizeHeader, parseRecord, personKey, type CurrentUser, type ParsedValue, type SheetSpec } from "@naamii/core";
 import { withUser, type Queryable } from "../db";
 import { EntryError, loadRefData, writeRecord } from "./write";
 
@@ -152,8 +152,8 @@ export async function runImport(user: CurrentUser, fileName: string, data: Array
             const { values, errors } = parseRecord(spec, raw);
             if (errors.length) { for (const e of errors) fail(e.field, e.code, e.message); continue; }
 
-            const keyFields = spec.entity === "projects" ? ["code"] : ["project_code", spec.fields[1].key];
-            const dupKey = keyFields.map((k) => String(values[k]).toLowerCase()).join(" | ");
+            // A person is one record however the name is written (titles, case, punctuation).
+            const dupKey = spec.keys.map((k) => (spec.entity === "staff" && k === "name" ? personKey(String(values[k])) : String(values[k]).toLowerCase())).join(" | ");
             const first = seen.get(dupKey);
             if (first) { fail(spec.matchedBy, "DUPLICATE_ROW", `Same ${spec.matchedBy} as row ${first}. Each record may appear only once per file.`); continue; }
             seen.set(dupKey, row);

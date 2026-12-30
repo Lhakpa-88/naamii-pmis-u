@@ -24,6 +24,9 @@ export function landingPathFor(_role: Role): string {
   return "/";
 }
 
+/** The chat assistant answers from, and proposes changes to, what the signed-in person may see and enter. */
+const ASSISTANT: NavItem = { label: "Assistant", href: "/assistant", section: "Dashboard" };
+
 export function navItemsFor(role: Role): NavItem[] {
   switch (role) {
     case "ed":
@@ -31,16 +34,23 @@ export function navItemsFor(role: Role): NavItem[] {
         { label: "Executive Overview", href: "/", section: "Dashboard" },
         { label: "Labs", href: "/labs", section: "Dashboard" },
         { label: "Projects", href: "/projects", section: "Dashboard" },
+        { label: "Staff", href: "/staff", section: "Dashboard" },
+        { label: "Operations", href: "/operations", section: "Dashboard" },
+        ASSISTANT,
       ];
     case "pi":
       return [
         { label: "My Lab", href: "/", section: "Dashboard" },
         { label: "My Projects", href: "/projects", section: "Dashboard" },
+        { label: "My Team", href: "/staff", section: "Dashboard" },
+        ASSISTANT,
       ];
     case "project_lead":
       return [
         { label: "My Project", href: "/", section: "Dashboard" },
         { label: "My Projects", href: "/projects", section: "Dashboard" },
+        { label: "My Team", href: "/staff", section: "Dashboard" },
+        ASSISTANT,
         { label: "Data Entry", href: "/data-entry", section: "Data" },
       ];
     case "admin":
@@ -48,6 +58,9 @@ export function navItemsFor(role: Role): NavItem[] {
         { label: "Executive Overview", href: "/", section: "Dashboard" },
         { label: "Labs", href: "/labs", section: "Dashboard" },
         { label: "Projects", href: "/projects", section: "Dashboard" },
+        { label: "Staff", href: "/staff", section: "Dashboard" },
+        { label: "Operations", href: "/operations", section: "Dashboard" },
+        ASSISTANT,
         { label: "Data Entry", href: "/data-entry", section: "Data" },
         { label: "Data Agent", href: "/admin/agent", section: "Administration" },
         { label: "Data Imports", href: "/admin/data", section: "Administration" },

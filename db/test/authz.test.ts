@@ -164,6 +164,76 @@ describe("Test 7 — changing a user's role changes access with no code change",
   });
 });
 
+describe("Staff directory — a team is visible to those who lead it, pay and operations are not", () => {
+  const names = async (userId: string | null) => (await as<{ name: string }>(userId, "SELECT name FROM staff ORDER BY name")).map((r) => r.name);
+
+  it("Executive Director and Admin see everyone, including the Operations unit", async () => {
+    expect(await names(U.ed)).toHaveLength(14);
+    expect(await names(U.admin)).toContain("Demo Officer O1");
+  });
+
+  it("a PI sees the people of their own lab only", async () => {
+    expect(await names(U.piAIM)).toEqual(["Demo Associate A3", "Demo Engineer A2", "Demo Engineer B2", "Demo Researcher A1", "Demo Researcher B1"]);
+    expect(await names(U.piCSL)).not.toContain("Demo Researcher A1");
+  });
+
+  it("a Project Lead sees the people on their own project team only", async () => {
+    expect(await names(U.leadAlpha)).toEqual(["Demo Associate A3", "Demo Engineer A2", "Demo Researcher A1"]);
+  });
+
+  it("team members are linked to their staff record, with contract dates and the supervisor", async () => {
+    const rows = await as<{ person_name: string; staff_position: string; staff_contract_end: string | null; staff_supervisor: string | null; monthly_cost: string | null }>(
+      U.leadAlpha, "SELECT person_name, staff_position, staff_contract_end::text, staff_supervisor, monthly_cost FROM project_team_members_v WHERE project_id = $1 ORDER BY person_name", [P.alpha]);
+    expect(rows.map((r) => [r.person_name, r.staff_position, r.staff_supervisor])).toEqual([
+      ["Demo Associate A3", "Research Associate", "Demo Researcher A1"],
+      ["Demo Engineer A2", "ML Engineer", "Demo Researcher A1"],
+      ["Demo Researcher A1", "Senior Research Scientist", null],
+    ]);
+    expect(rows.every((r) => r.staff_contract_end !== null && r.monthly_cost === null)).toBe(true); // dates yes, pay no
+  });
+
+  it("nobody sees staff without signing in, and only Admin may change a staff record", async () => {
+    expect(await names(null)).toEqual([]);
+    await expect(as(U.piAIM, "UPDATE staff SET contract_end = '2030-01-01' WHERE name = 'Demo Engineer A2' RETURNING id")).resolves.toEqual([]);
+    await expect(as(U.leadAlpha, "INSERT INTO staff (name) VALUES ('Intruder')")).rejects.toThrow(/row-level security/);
+    await expect(as(U.ed, "DELETE FROM staff WHERE name = 'Demo Engineer A2' RETURNING id")).resolves.toEqual([]);
+    expect(await count(U.admin, "SELECT 1 FROM staff WHERE name = 'Demo Engineer A2' AND contract_end = '2027-07-15'")).toBe(1);
+  });
+
+  it("a person added to the staff list later is linked to the team rows that already name them", async () => {
+    const c = await pool.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("SELECT set_config('app.user_id', $1, true)", [U.admin]);
+      await c.query("INSERT INTO project_team_members (project_id, person_name) VALUES ($1, 'Dr. Demo  Newcomer N1')", [P.alpha]);
+      const { rows: [s] } = await c.query("INSERT INTO staff (name, supervisor_name) VALUES ('Demo Newcomer N1', 'demo researcher a1') RETURNING id, supervisor_id");
+      const { rows: [m] } = await c.query("SELECT staff_id FROM project_team_members WHERE project_id = $1 AND person_name = 'Dr. Demo  Newcomer N1'", [P.alpha]);
+      expect(m.staff_id).toBe(s.id);
+      expect(s.supervisor_id).not.toBeNull();
+      await expect(c.query("INSERT INTO staff (name) VALUES ('DEMO NEWCOMER-N1')")).rejects.toThrow(/staff_name_key/); // one record per person
+    } finally {
+      await c.query("ROLLBACK");
+      c.release();
+    }
+  });
+});
+
+describe("Operations budget and annual accounts — Executive Director and Admin only", () => {
+  it("org-wide roles read them; PIs and Project Leads get nothing", async () => {
+    for (const table of ["operations_financials", "annual_accounts"]) {
+      expect(await count(U.ed, `SELECT 1 FROM ${table}`)).toBeGreaterThan(0);
+      expect(await count(U.admin, `SELECT 1 FROM ${table}`)).toBeGreaterThan(0);
+      expect(await count(U.piAIM, `SELECT 1 FROM ${table}`)).toBe(0);
+      expect(await count(U.leadAlpha, `SELECT 1 FROM ${table}`)).toBe(0);
+    }
+  });
+
+  it("only Admin may enter them", async () => {
+    await expect(as(U.ed, "INSERT INTO operations_financials (line, financial_period) VALUES ('X', '2026-08-01')")).rejects.toThrow(/row-level security/);
+    await expect(as(U.piAIM, "UPDATE annual_accounts SET amount = 1 RETURNING id")).resolves.toEqual([]);
+  });
+});
+
 describe("Data freshness is available to every role without exposing import details", () => {
   it("returns the last successful sync for a Project Lead", async () => {
     const [row] = await as<{ last_successful_sync: Date | null }>(U.leadAlpha, "SELECT last_successful_sync FROM app.data_freshness()");

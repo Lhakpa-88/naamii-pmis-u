@@ -11,6 +11,7 @@ import { HealthBadge, RiskBadge, StatusBadge } from "@/components/ui/badges";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { PageHeader } from "@/components/ui/page-header";
+import { ContractCell } from "@/components/staff/staff-table";
 
 export default async function ProjectPage({ params }: PageProps<"/projects/[projectId]">) {
   const { projectId } = await params;
@@ -154,14 +155,15 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[proj
             <CardHeader title="Project team" subtitle={p.team.some((m) => m.compensationVisible) ? "Compensation visible to Admin and the Executive Director" : "Compensation is restricted for your role"} />
             <table className="w-full text-[13px]">
               <thead className="bg-cool-100 text-[11.5px] uppercase tracking-wide text-grey">
-                <tr><th className="px-5 py-2 text-left font-semibold">Name</th><th className="px-3 py-2 text-left font-semibold">Role</th><th className="px-3 py-2 text-right font-semibold">Allocation</th><th className="px-3 py-2 text-right font-semibold">Monthly cost</th></tr>
+                <tr><th className="px-5 py-2 text-left font-semibold">Name</th><th className="px-3 py-2 text-left font-semibold">Position</th><th className="px-3 py-2 text-right font-semibold">Allocation</th><th className="px-3 py-2 text-left font-semibold">Contract until</th><th className="px-3 py-2 text-right font-semibold">Monthly cost</th></tr>
               </thead>
               <tbody>
                 {p.team.map((m) => (
                   <tr key={m.id} className="border-t border-cool-200">
-                    <td className="px-5 py-2 text-ink">{m.personName}</td>
+                    <td className="px-5 py-2 text-ink">{m.personName}{m.supervisor ? <p className="text-[11.5px] text-grey">Supervisor: {m.supervisor}</p> : null}</td>
                     <td className="px-3 py-2 text-grey">{m.roleTitle ?? "—"}</td>
                     <td className="tnum px-3 py-2 text-right">{m.allocationPct === null ? "—" : `${m.allocationPct}%`}</td>
+                    <td className="px-3 py-2"><ContractCell end={m.contractEnd} state={m.contract} /></td>
                     <td className="tnum px-3 py-2 text-right">{m.compensationVisible ? formatMoney(m.monthlyCost, m.currency ?? cur) : <span className="text-cool" title="Restricted">•••••</span>}</td>
                   </tr>
                 ))}

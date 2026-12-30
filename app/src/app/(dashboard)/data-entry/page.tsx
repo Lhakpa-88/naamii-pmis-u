@@ -97,7 +97,7 @@ export default async function DataEntryPage({ searchParams }: PageProps<"/data-e
                 <tr key={s.entity} className="border-t border-cool-200 align-top">
                   <td className="px-5 py-2"><p className="font-medium text-ink">{s.sheet}</p><p className="text-[12px] text-grey">{s.description}</p></td>
                   <td className="px-3 py-2 text-ink">Enters</td>
-                  <td className="px-3 py-2">{canEnterEntity("project_lead", s.entity) ? <span className="text-ink">Enters, own projects{s.fields.some((f) => f.financeOnly) ? ` — except ${s.fields.filter((f) => f.financeOnly).map((f) => f.header).join(", ")}` : ""}</span> : <span className="text-grey">View only</span>}</td>
+                  <td className="px-3 py-2">{canEnterEntity("project_lead", s.entity) ? <span className="text-ink">Enters, own projects{s.fields.some((f) => f.financeOnly) ? ` — except ${s.fields.filter((f) => f.financeOnly).map((f) => f.header).join(", ")}` : ""}</span> : <span className="text-grey">{s.scope === "project" ? "View only" : s.entity === "staff" ? "Views own team" : "No access"}</span>}</td>
                 </tr>
               ))}
             </tbody>

@@ -10,11 +10,16 @@
  *   Project Lead (project manager)→ Milestones, Risks, Team and the monthly
  *                                   Forecast for their own projects (no budget,
  *                                   actual, committed or compensation data).
+ * Staff (the people directory), Operations (the institutional budget) and
+ * Annual accounts do not belong to a project; only Finance & Operations
+ * enters them.
  * The database enforces the same split with Row Level Security.
  */
 import type { Role } from "./types.js";
 
-export type EntryEntity = "projects" | "financials" | "milestones" | "risks" | "team";
+export type EntryEntity = "projects" | "financials" | "milestones" | "risks" | "team" | "staff" | "operations" | "accounts";
+/** The records that hang off one project (entered on the project's own page). */
+export type ProjectEntryEntity = "financials" | "milestones" | "risks" | "team";
 export type FieldType = "text" | "number" | "date" | "month" | "enum" | "boolean";
 
 export interface FieldSpec {
@@ -44,6 +49,10 @@ export interface SheetSpec {
   financeOnly: boolean;
   /** How an existing record is recognised when a workbook is imported. */
   matchedBy: string;
+  /** Field keys that identify a record (the same fields `matchedBy` names). */
+  keys: readonly string[];
+  /** "project": every row names a project. "organisation": it stands alone (staff, operations). */
+  scope: "project" | "organisation";
   description: string;
   fields: FieldSpec[];
 }
@@ -52,12 +61,15 @@ export const PROJECT_STATUSES = ["planned", "active", "on_hold", "completed", "c
 export const MILESTONE_STATUSES = ["not_started", "in_progress", "completed", "cancelled"] as const;
 export const RISK_LEVELS = ["low", "medium", "high", "critical"] as const;
 export const ISSUE_STATUSES = ["open", "mitigating", "closed"] as const;
+export const EMPLOYMENT_TYPES = ["employee", "intern", "consultant", "volunteer"] as const;
+export const OPERATIONS_KINDS = ["expense", "income"] as const;
+export const ACCOUNT_SECTIONS = ["income", "expenditure", "result", "funds", "other"] as const;
 
 const PROJECT_CODE: FieldSpec = { key: "project_code", header: "Project code", type: "text", required: true, help: "Code of an existing project (see the Lists sheet), or one defined on the Projects sheet of this workbook." };
 
 export const ENTRY_SHEETS: readonly SheetSpec[] = [
   {
-    entity: "projects", sheet: "Projects", noun: "project", financeOnly: true, matchedBy: "Project code",
+    entity: "projects", sheet: "Projects", noun: "project", financeOnly: true, matchedBy: "Project code", keys: ["code"], scope: "project",
     description: "One row per project: the master record — lab, people, funder, approved budget and dates.",
     fields: [
       { key: "code", header: "Project code", type: "text", required: true, help: "Short unique code, e.g. AIM-2026-01. Used to match rows on every other sheet." },
@@ -76,7 +88,7 @@ export const ENTRY_SHEETS: readonly SheetSpec[] = [
     ],
   },
   {
-    entity: "financials", sheet: "Financials", noun: "monthly financial record", financeOnly: false, matchedBy: "Project code + Month",
+    entity: "financials", sheet: "Financials", noun: "monthly financial record", financeOnly: false, matchedBy: "Project code + Month", keys: ["project_code", "month"], scope: "project",
     description: "One row per project per month. Budget, Actual, Committed and Forecast are separate facts — never add them together.",
     fields: [
       PROJECT_CODE,
@@ -88,7 +100,7 @@ export const ENTRY_SHEETS: readonly SheetSpec[] = [
     ],
   },
   {
-    entity: "milestones", sheet: "Milestones", noun: "milestone", financeOnly: false, matchedBy: "Project code + Milestone",
+    entity: "milestones", sheet: "Milestones", noun: "milestone", financeOnly: false, matchedBy: "Project code + Milestone", keys: ["project_code", "name"], scope: "project",
     description: "Milestones and deliverables with their due dates and progress.",
     fields: [
       PROJECT_CODE,
@@ -101,7 +113,7 @@ export const ENTRY_SHEETS: readonly SheetSpec[] = [
     ],
   },
   {
-    entity: "risks", sheet: "Risks", noun: "risk", financeOnly: false, matchedBy: "Project code + Issue",
+    entity: "risks", sheet: "Risks", noun: "risk", financeOnly: false, matchedBy: "Project code + Issue", keys: ["project_code", "issue"], scope: "project",
     description: "Risks and issues, their level, owner and status.",
     fields: [
       PROJECT_CODE,
@@ -113,7 +125,7 @@ export const ENTRY_SHEETS: readonly SheetSpec[] = [
     ],
   },
   {
-    entity: "team", sheet: "Team", noun: "team member", financeOnly: false, matchedBy: "Project code + Person name",
+    entity: "team", sheet: "Team", noun: "team member", financeOnly: false, matchedBy: "Project code + Person name", keys: ["project_code", "person_name"], scope: "project",
     description: "People working on the project and their time allocation.",
     fields: [
       PROJECT_CODE,
@@ -125,7 +137,54 @@ export const ENTRY_SHEETS: readonly SheetSpec[] = [
       { key: "monthly_cost", header: "Monthly cost", type: "number", min: 0, financeOnly: true, help: "Monthly cost of the person to the project. Confidential: Finance & Operations only." },
     ],
   },
+  {
+    entity: "staff", sheet: "Staff", noun: "staff member", financeOnly: true, matchedBy: "Name", keys: ["name"], scope: "organisation",
+    description: "One row per person: position, lab or unit, joining date, contract end and supervisor. A person on the Team sheet is linked to this record by name.",
+    fields: [
+      { key: "name", header: "Name", type: "text", required: true, help: "Full name, written the same way as on the Team sheet." },
+      { key: "position", header: "Position", type: "text", help: "Job title, e.g. Research Assistant." },
+      { key: "employment_type", header: "Employment type", type: "enum", options: EMPLOYMENT_TYPES, help: "Employee, Intern, Consultant or Volunteer." },
+      { key: "lab_code", header: "Lab code", type: "text", help: "Code of the lab the person belongs to (see the Lists sheet). Leave blank for support units." },
+      { key: "unit", header: "Unit", type: "text", help: "For people outside a lab: the unit, e.g. Operations." },
+      { key: "joined_on", header: "Joined on", type: "date", help: "Date the person joined the organisation (YYYY-MM-DD)." },
+      { key: "contract_end", header: "Contract until", type: "date", help: "Last day of the current contract (YYYY-MM-DD). Must not be before the joining date." },
+      { key: "supervisor", header: "Supervisor", type: "text", help: "Name of the line manager, written the same way as that person's own row." },
+      { key: "email", header: "Email", type: "text", help: "Work e-mail address." },
+      { key: "active", header: "Active", type: "boolean", help: "No when the person has left. Defaults to Yes." },
+      { key: "notes", header: "Notes", type: "text", help: "Optional, e.g. a pending contract amendment." },
+    ],
+  },
+  {
+    entity: "operations", sheet: "Operations", noun: "operations record", financeOnly: true, matchedBy: "Budget line + Month", keys: ["line", "month"], scope: "organisation",
+    description: "The institutional (non-project) budget and spending: one row per budget line per month. Budget and Actual are separate facts.",
+    fields: [
+      { key: "line", header: "Budget line", type: "text", required: true, help: "Name of the budget line, e.g. Office rent." },
+      { key: "month", header: "Month", type: "month", required: true, help: "Month as YYYY-MM (e.g. 2026-07), or any date in that month." },
+      { key: "category", header: "Category", type: "text", help: "Group the line belongs to, e.g. Personnel or Office running costs." },
+      { key: "kind", header: "Kind", type: "enum", options: OPERATIONS_KINDS, help: "Expense (the default), or Income for money that funds operations such as overhead recovered from projects." },
+      { key: "budget", header: "Budget", type: "number", help: "Budget for the month in NPR." },
+      { key: "actual", header: "Actual", type: "number", help: "Actual amount booked in the month in NPR." },
+      { key: "notes", header: "Notes", type: "text", help: "Optional." },
+    ],
+  },
+  {
+    entity: "accounts", sheet: "Annual accounts", noun: "annual accounts line", financeOnly: true, matchedBy: "Fiscal year + Line", keys: ["fiscal_year", "line"], scope: "organisation",
+    description: "Headline figures from the organisation's annual (audited) accounts: one row per fiscal year per line.",
+    fields: [
+      { key: "fiscal_year", header: "Fiscal year", type: "text", required: true, help: "Fiscal year as written in the accounts, e.g. 2082/83." },
+      { key: "line", header: "Line", type: "text", required: true, help: "Name of the line, e.g. Total income." },
+      { key: "section", header: "Section", type: "enum", options: ACCOUNT_SECTIONS, help: "Income, Expenditure, Result, Funds or Other." },
+      { key: "amount", header: "Amount", type: "number", required: true, help: "Amount in NPR (negative for a deficit or loss)." },
+      { key: "audited", header: "Audited", type: "boolean", help: "Yes for figures from signed audited statements (the default); No for provisional figures." },
+      { key: "notes", header: "Notes", type: "text", help: "Optional, e.g. the page of the audit report." },
+    ],
+  },
 ];
+
+/** The sheets whose rows belong to a project (used by the per-project entry page). */
+export function isProjectEntity(entity: EntryEntity): entity is "projects" | ProjectEntryEntity {
+  return sheetFor(entity).scope === "project";
+}
 
 /** Roles that may enter data at all. */
 export function canEnterData(role: Role): boolean {
@@ -295,6 +354,13 @@ export function parseRecord(sheet: SheetSpec, raw: Record<string, unknown>): { v
   const start = values.start_date, end = values.end_date;
   if (typeof start === "string" && typeof end === "string" && end < start) {
     errors.push({ field: "End date", code: "INVALID_RANGE", message: `End date (${end}) is before the start date (${start}).` });
+  }
+  const joined = values.joined_on, until = values.contract_end;
+  if (typeof joined === "string" && typeof until === "string" && until < joined) {
+    errors.push({ field: "Contract until", code: "INVALID_RANGE", message: `Contract until (${until}) is before the joining date (${joined}).` });
+  }
+  if (sheet.entity === "staff" && typeof values.email === "string" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(values.email)) {
+    errors.push({ field: "Email", code: "INVALID_VALUE", message: `Email must be an e-mail address (found “${values.email}”).` });
   }
   if (sheet.entity === "projects" && typeof values.currency === "string") {
     const c = values.currency.toUpperCase();

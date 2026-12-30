@@ -35,6 +35,9 @@ async function cleanup() {
   await owner.query("DELETE FROM project_risks WHERE issue LIKE 'TEST-ENTRY %'");
   await owner.query("DELETE FROM project_team_members WHERE person_name LIKE 'TEST-ENTRY %'");
   await owner.query("DELETE FROM project_financials WHERE financial_period >= '2031-01-01'");
+  await owner.query("DELETE FROM staff WHERE name ILIKE '%TEST-ENTRY%'");
+  await owner.query("DELETE FROM operations_financials WHERE line LIKE 'TEST-ENTRY %'");
+  await owner.query("DELETE FROM annual_accounts WHERE fiscal_year = '2099/00'");
   await owner.query("DELETE FROM import_runs WHERE triggered_by = 'manual_upload' AND notes LIKE 'Excel upload by Demo %'");
 }
 beforeAll(async () => {
@@ -68,7 +71,7 @@ describe("Excel template", () => {
   it("gives Finance & Operations every sheet and the Project Lead only theirs", async () => {
     const forAdmin = await withUser(admin.id, (q) => buildTemplate(q, admin, false));
     const forLead = await withUser(leadAlpha.id, (q) => buildTemplate(q, leadAlpha, false));
-    expect((await open(forAdmin)).worksheets.map((w) => w.name)).toEqual(["Instructions", "Lists", "Projects", "Financials", "Milestones", "Risks", "Team"]);
+    expect((await open(forAdmin)).worksheets.map((w) => w.name)).toEqual(["Instructions", "Lists", "Projects", "Financials", "Milestones", "Risks", "Team", "Staff", "Operations", "Annual accounts"]);
     const lead = await open(forLead);
     expect(lead.worksheets.map((w) => w.name)).toEqual(["Instructions", "Lists", "Financials", "Milestones", "Risks", "Team"]);
     expect((lead.getWorksheet("Financials")!.getRow(1).values as unknown[]).filter(Boolean).map(String)).toEqual(["Project code *", "Month *", "Forecast"]);
@@ -79,7 +82,7 @@ describe("Excel template", () => {
     const out = await runImport(admin, "roundtrip.xlsx", asArrayBuffer(file), true);
     expect(out.issues).toEqual([]);
     expect(out.ok).toBe(true);
-    expect(out.sheets.map((s) => s.sheet)).toEqual(["Projects", "Financials", "Milestones", "Risks", "Team"]);
+    expect(out.sheets.map((s) => s.sheet)).toEqual(["Projects", "Financials", "Milestones", "Risks", "Team", "Staff", "Operations", "Annual accounts"]);
     for (const s of out.sheets) {
       expect(s.rows).toBeGreaterThan(0);
       expect(s.inserted).toBe(0);
@@ -203,6 +206,87 @@ describe("Excel import — Project Lead", () => {
     }), true);
     expect(out.ok).toBe(true);
     expect(out.warnings.join(" ")).toMatch(/Monthly cost/);
+  });
+});
+
+describe("Staff, operations and annual accounts — Finance & Operations only", () => {
+  const staffFile = (rows: unknown[][]) => workbook({ Staff: [["Name", "Position", "Employment type", "Lab code", "Unit", "Joined on", "Contract until", "Supervisor", "Email", "Active", "Notes"], ...rows] });
+
+  it("imports the staff list, links team members by name, and updates a person instead of duplicating them", async () => {
+    await owner.query("INSERT INTO project_team_members (project_id, person_name, role_title) VALUES ($1, 'TEST-ENTRY Staff One', 'Engineer')", [ALPHA]);
+    const first = await runImport(admin, "staff.xlsx", await staffFile([
+      ["TEST-ENTRY Staff One", "Research Engineer", "Employee", "DEMO-AIM", null, "2025-01-15", "2027-01-14", "Dr. TEST-ENTRY Staff Two", "one@naamii-demo.test", "Yes", null],
+      ["TEST-ENTRY Staff Two", "Operations Manager", "Consultant", null, "Operations", new Date(Date.UTC(2020, 6, 16)), null, null, null, null, null],
+    ]), false);
+    expect(first.issues).toEqual([]);
+    expect(first.sheets).toEqual([{ sheet: "Staff", rows: 2, inserted: 2, updated: 0, errors: 0 }]);
+    const one = (await owner.query(`SELECT s.position, s.employment_type, l.code AS lab, s.joined_on::text, s.contract_end::text, s.active, sup.name AS supervisor, s.source_file,
+        (SELECT count(*)::int FROM project_team_members m WHERE m.staff_id = s.id) AS teams
+      FROM staff s LEFT JOIN labs l ON l.id = s.lab_id LEFT JOIN staff sup ON sup.id = s.supervisor_id WHERE s.name = 'TEST-ENTRY Staff One'`)).rows[0];
+    expect(one).toEqual({ position: "Research Engineer", employment_type: "employee", lab: "DEMO-AIM", joined_on: "2025-01-15", contract_end: "2027-01-14", active: true, supervisor: "TEST-ENTRY Staff Two", source_file: "staff.xlsx", teams: 1 });
+
+    // Same person, written differently, with a new contract end and one cell left blank: updated, blank keeps the old value.
+    const again = await runImport(admin, "staff-2.xlsx", await staffFile([["Mr. test-entry  STAFF one", null, null, null, null, null, "2027-12-31", null, null, null, "Extended"]]), false);
+    expect(again.issues).toEqual([]);
+    expect(again.sheets).toEqual([{ sheet: "Staff", rows: 1, inserted: 0, updated: 1, errors: 0 }]);
+    const after = (await owner.query("SELECT position, contract_end::text, notes FROM staff WHERE app.name_key(name) = app.name_key('TEST-ENTRY Staff One')")).rows;
+    expect(after).toEqual([{ position: "Research Engineer", contract_end: "2027-12-31", notes: "Extended" }]);
+    // The Project Lead of that project now sees the person, with the contract date and without pay.
+    const seen = await withUser(leadAlpha.id, (q) => q.query("SELECT staff_contract_end::text AS until, monthly_cost FROM project_team_members_v WHERE project_id = $1 AND person_name = 'TEST-ENTRY Staff One'", [ALPHA]));
+    expect(seen.rows).toEqual([{ until: "2027-12-31", monthly_cost: null }]);
+    expect((await withUser(leadAlpha.id, (q) => q.query("SELECT name FROM staff WHERE name ILIKE '%test-entry%'"))).rows).toEqual([{ name: "Mr. test-entry  STAFF one" }]); // not the Operations person
+  });
+
+  it("rejects an unknown lab, a contract that ends before it starts, and the same person twice", async () => {
+    const out = await runImport(admin, "staff-bad.xlsx", await staffFile([
+      ["TEST-ENTRY Bad Lab", null, null, "NO-SUCH-LAB", null, null, null, null, null, null, null],
+      ["TEST-ENTRY Bad Dates", null, null, null, null, "2026-06-01", "2026-05-01", null, null, null, null],
+      ["TEST-ENTRY Twice", null, null, null, null, null, null, null, null, null, null],
+      ["Dr. test-entry twice", null, null, null, null, null, null, null, null, null, null],
+    ]), false);
+    expect(out.ok).toBe(false);
+    expect(out.issues.map((i) => `${i.row}:${i.code}`).sort()).toEqual(["2:UNKNOWN_LAB", "3:INVALID_RANGE", "5:DUPLICATE_ROW"]);
+    expect(await scalar("SELECT count(*)::int AS n FROM staff WHERE name LIKE 'TEST-ENTRY B%' OR name ILIKE '%test-entry twice'")).toBe(0);
+  });
+
+  it("imports the operations budget by line and month, and the annual accounts, updating on re-import", async () => {
+    const file = (actual: number) => workbook({
+      Operations: [["Budget line", "Month", "Category", "Kind", "Budget", "Actual", "Notes"],
+        ["TEST-ENTRY Office rent", "2026-08", "Office running costs", "Expense", 150000, actual, null],
+        ["TEST-ENTRY Office rent", "Jul 2026", "Office running costs", null, 150000, null, null],
+        ["TEST-ENTRY Overhead", "2026-08", "Income", "Income", 900000, null, "From projects"]],
+      "Annual accounts": [["Fiscal year", "Line", "Section", "Amount", "Audited", "Notes"], ["2099/00", "Total income", "Income", "1,000,000", "Yes", null], ["2099/00", "Deficit for the year", "Result", -25000, "No", null]],
+    });
+    const first = await runImport(admin, "ops.xlsx", await file(140000), false);
+    expect(first.issues).toEqual([]);
+    expect(first.sheets.map((s) => [s.sheet, s.inserted, s.updated])).toEqual([["Operations", 3, 0], ["Annual accounts", 2, 0]]);
+    const rows = (await owner.query("SELECT financial_period::text AS p, fiscal_year, kind, budget::float8 AS b, actual::float8 AS a FROM operations_financials WHERE line LIKE 'TEST-ENTRY %' ORDER BY line, financial_period")).rows;
+    expect(rows).toEqual([
+      { p: "2026-07-01", fiscal_year: "2082/83", kind: "expense", b: 150000, a: 0 },
+      { p: "2026-08-01", fiscal_year: "2083/84", kind: "expense", b: 150000, a: 140000 },
+      { p: "2026-08-01", fiscal_year: "2083/84", kind: "income", b: 900000, a: 0 },
+    ]);
+    expect((await owner.query("SELECT line, section, amount::float8 AS amount, audited FROM annual_accounts WHERE fiscal_year = '2099/00' ORDER BY line")).rows)
+      .toEqual([{ line: "Deficit for the year", section: "result", amount: -25000, audited: false }, { line: "Total income", section: "income", amount: 1000000, audited: true }]);
+
+    const again = await runImport(admin, "ops.xlsx", await file(165000), false);
+    expect(again.sheets.map((s) => [s.sheet, s.inserted, s.updated])).toEqual([["Operations", 0, 3], ["Annual accounts", 0, 2]]);
+    expect(await scalar("SELECT actual::float8 AS n FROM operations_financials WHERE line = 'TEST-ENTRY Office rent' AND financial_period = '2026-08-01'")).toBe(165000);
+    expect(await scalar("SELECT count(*)::int AS n FROM operations_financials WHERE line LIKE 'TEST-ENTRY %'")).toBe(3);
+  });
+
+  it("is closed to Project Leads and PIs: the sheets are refused and nothing is saved", async () => {
+    for (const user of [leadAlpha, pi]) {
+      const out = await runImport(user, "not-mine.xlsx", await workbook({
+        Staff: [["Name", "Contract until"], ["TEST-ENTRY Intruder", "2030-01-01"]],
+        Operations: [["Budget line", "Month", "Budget"], ["TEST-ENTRY Intruder line", "2026-08", 1]],
+        "Annual accounts": [["Fiscal year", "Line", "Amount"], ["2099/00", "Intruder", 1]],
+      }), false);
+      expect(out.ok).toBe(false);
+      // A Project Lead is told which sheets are not theirs; a PI cannot import at all.
+      expect(out.issues.map((i) => `${i.sheet}:${i.code}`).sort()).toEqual(user === pi ? ["null:NOT_PERMITTED"] : ["Annual accounts:NOT_PERMITTED", "Operations:NOT_PERMITTED", "Staff:NOT_PERMITTED"]);
+    }
+    expect(await scalar("SELECT (SELECT count(*) FROM staff WHERE name = 'TEST-ENTRY Intruder')::int + (SELECT count(*) FROM operations_financials WHERE line = 'TEST-ENTRY Intruder line')::int + (SELECT count(*) FROM annual_accounts WHERE line = 'Intruder')::int AS n")).toBe(0);
   });
 });
 

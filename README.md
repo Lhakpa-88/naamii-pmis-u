@@ -115,6 +115,28 @@ The endpoint exists only when `PMIS_AGENT_TOKEN` is set, and acts as a dedicated
 account that has no password. Which workbook label maps to which project lives in a private config that
 is not in this repository. See [`agent/README.md`](agent/README.md).
 
+## Staff, operations and the assistant
+
+**Staff** (`/staff`, shown as *My Team* to PIs and Project Leads) lists people with position, lab or unit, the
+projects they work on, supervisor, joining date and contract end; contracts that end within 60 days or have ended
+are flagged. Who sees whom is decided by Row Level Security: Finance & Operations and the ED see everyone, a PI
+sees their lab, a Project Lead sees the people on their project teams. A team member is linked to a staff record by
+name (titles, case and punctuation ignored). Pay is not part of the staff record.
+
+**Operations** (`/operations`, Finance & Operations and the ED only) shows the institutional budget — the staff and
+running costs that support every project — per budget line and fiscal quarter, budget against actual for the months
+closed so far, the income that funds it, the operations team, and the headline figures of the annual accounts.
+
+Both are entered like everything else: the **Staff**, **Operations** and **Annual accounts** sheets of the Excel
+template (Finance & Operations only), or the data agent.
+
+**Assistant** (`/assistant`) is a chat inside PMIS. It answers from the database *as the signed-in person* — it can
+see what that person can see on screen and nothing else — and it never saves anything itself: a requested change
+comes back as a card listing the rows, which the person applies with one click. Applying runs the ordinary importer
+as that person, so validation, permissions and the audit trail are exactly those of an Excel upload. The chat is off
+until `ANTHROPIC_API_KEY` is set on the server; each message is then sent to the Claude API and billed to that key.
+The conversation itself is not stored.
+
 ## Tests
 
 ```bash
@@ -186,7 +208,7 @@ Vercel (the app) with Neon (PostgreSQL):
    shared core first). Environment variables:
    `DATABASE_URL` = `postgres://pmis_app:<PMIS_APP_PASSWORD>@<pooled host>/<database>?sslmode=require`,
    `SESSION_SECRET` (long random), `PMIS_AUTH_MODE=password`, `PMIS_DEMO_BANNER=false`, and
-   `PMIS_AGENT_TOKEN` (long random) if the data agent is used.
+   `PMIS_AGENT_TOKEN` (long random) if the data agent is used, and `ANTHROPIC_API_KEY` to switch the assistant on.
    **Never give the app the owner connection string**: the owner bypasses Row Level Security.
 4. **First administrator** — `DATABASE_ADMIN_URL=<owner> node agent/bootstrap-org.mjs` creates the labs and
    accounts named in the agent config, then

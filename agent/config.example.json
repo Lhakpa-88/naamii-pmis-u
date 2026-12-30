@@ -4,28 +4,176 @@
   "agentUser": "data-agent@pmis.internal",
   "includeStaffCost": true,
   "targets": [
-    { "name": "local", "url": "http://localhost:3000", "token": "the same value as PMIS_AGENT_TOKEN on that server" },
-    { "name": "cloud", "url": "https://your-pmis.example.org", "tokenEnv": "PMIS_AGENT_TOKEN_CLOUD", "enabled": false }
+    {
+      "name": "local",
+      "url": "http://localhost:3000",
+      "token": "the same value as PMIS_AGENT_TOKEN on that server"
+    },
+    {
+      "name": "cloud",
+      "url": "https://your-pmis.example.org",
+      "tokenEnv": "PMIS_AGENT_TOKEN_CLOUD",
+      "enabled": false
+    }
   ],
-  "organization": { "name": "Example Research Institute", "short_name": "ERI" },
+  "organization": {
+    "name": "Example Research Institute",
+    "short_name": "ERI"
+  },
   "labs": [
-    { "code": "LAB-A", "name": "Example Lab A", "pi_email": "pi.a@example.org" }
+    {
+      "code": "LAB-A",
+      "name": "Example Lab A",
+      "pi_email": "pi.a@example.org"
+    }
   ],
   "users": [
-    { "email": "finance@example.org", "name": "Finance Officer", "role": "admin" },
-    { "email": "pi.a@example.org", "name": "Dr. Example PI", "role": "pi", "lab": "LAB-A" }
+    {
+      "email": "finance@example.org",
+      "name": "Finance Officer",
+      "role": "admin"
+    },
+    {
+      "email": "pi.a@example.org",
+      "name": "Dr. Example PI",
+      "role": "pi",
+      "lab": "LAB-A"
+    }
   ],
   "sources": [
-    { "kind": "contract-list", "path": "Finance/Project budgets.xlsx", "sheet": "Sheet1" },
-    { "kind": "fund-report", "path": "PI Reports/Lab A fund report.xlsx", "sheet": "Lab A FY" },
-    { "kind": "staff-plan", "path": "PI Reports/Lab A staff plan.xlsx", "sheet": "Forecast", "rolesSheet": "Staff" }
+    {
+      "kind": "contract-list",
+      "path": "Finance/Project budgets.xlsx",
+      "sheet": "Sheet1"
+    },
+    {
+      "kind": "fund-report",
+      "path": "PI Reports/Lab A fund report.xlsx",
+      "sheet": "Lab A FY"
+    },
+    {
+      "kind": "staff-plan",
+      "path": "PI Reports/Lab A staff plan.xlsx",
+      "sheet": "Forecast",
+      "rolesSheet": "Staff"
+    },
+    {
+      "kind": "staff-roster",
+      "path": "HR/Payroll master.xlsx",
+      "sheet": "Employee_Master"
+    },
+    {
+      "kind": "contract-register",
+      "path": "HR/Contract register.xlsx",
+      "sheet": "Contract Register"
+    },
+    {
+      "kind": "staff-directory",
+      "path": "HR/Employee data.xlsx",
+      "sheet": "employee detail",
+      "unitsSheet": "Project assigned"
+    },
+    {
+      "kind": "supervisor-list",
+      "path": "HR/Staff list.xlsx",
+      "sheet": "Sheet1"
+    },
+    {
+      "kind": "allocation-report",
+      "path": "HR/Payroll master.xlsx",
+      "sheet": "Allocation Report"
+    },
+    {
+      "kind": "ops-budget",
+      "path": "Finance/Operations budget.xlsx",
+      "sheet": "FY",
+      "year": 2026,
+      "from": "2026-08",
+      "to": "2026-12",
+      "until": "Net Operating Margin",
+      "note": "Operations budget 2026",
+      "sections": [
+        {
+          "heading": "Overhead Income",
+          "kind": "income",
+          "category": "Income",
+          "collapseTo": "Overhead recovered from projects"
+        },
+        {
+          "heading": "Human Resource Costs",
+          "category": "Personnel",
+          "collapseTo": "Operations staff"
+        },
+        {
+          "heading": "Office Running Cost",
+          "category": "Office running costs"
+        },
+        {
+          "heading": "Internal notes",
+          "skip": true
+        }
+      ],
+      "rename": {
+        "Office Rental Cost": "Office rental"
+      }
+    }
   ],
   "watchFolders": [
-    { "path": "Projects/Active", "ignore": ["Templates"] }
+    {
+      "path": "Projects/Active",
+      "ignore": [
+        "Templates"
+      ]
+    }
   ],
-  "ignore": ["Lab pool"],
+  "ignore": [
+    "Lab pool"
+  ],
   "findings": [
-    { "code": "NEEDS_REVIEW", "source": "Agent setup", "message": "A standing note that stays on the Data Agent page until you remove it from this file." }
+    {
+      "code": "NEEDS_REVIEW",
+      "source": "Agent setup",
+      "message": "A standing note that stays on the Data Agent page until you remove it from this file."
+    }
+  ],
+  "staff": {
+    "fiscalYearStart": "2026-07-17",
+    "units": {
+      "Lab A team": "LAB-A",
+      "Admin & Finance": "Operations"
+    },
+    "supervisorCodes": {
+      "PA": "Dr. Example PI"
+    },
+    "nameAliases": {
+      "E. Person": "Example Person"
+    },
+    "overrides": {
+      "Example Person": {
+        "contract_end": "2027-06-30",
+        "notes": "Amendment signed 1 Dec 2026"
+      }
+    },
+    "exclude": [
+      "Vacant post"
+    ]
+  },
+  "operationsActuals": [
+    {
+      "line": "Office rental",
+      "month": "2026-08",
+      "actual": 140000
+    }
+  ],
+  "annualAccounts": [
+    {
+      "fiscal_year": "2082/83",
+      "line": "Total income",
+      "section": "income",
+      "amount": 98500000,
+      "audited": true,
+      "notes": "Audited financial statements FY 2082/83"
+    }
   ],
   "projects": [
     {
@@ -41,9 +189,19 @@
       "start_date": "2026-01-01",
       "end_date": "2026-12-31",
       "budget_code": "EX-001-CONTRACT",
-      "aliases": ["Example project (EX-001)", "EX-1"],
-      "folders": ["Example project"],
-      "financials": [{ "month": "2025-12", "actual": 100000 }],
+      "aliases": [
+        "Example project (EX-001)",
+        "EX-1"
+      ],
+      "folders": [
+        "Example project"
+      ],
+      "financials": [
+        {
+          "month": "2025-12",
+          "actual": 100000
+        }
+      ],
       "description": "Where the figures come from."
     }
   ]

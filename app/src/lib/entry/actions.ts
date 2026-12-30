@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { canEnterData, entrySheetsFor, parseRecord, type EntryEntity, type ParsedValue } from "@naamii/core";
+import { canEnterData, entrySheetsFor, parseRecord, type EntryEntity, type ParsedValue, type ProjectEntryEntity } from "@naamii/core";
 import { requireUser } from "../auth/current-user";
 import { withUser } from "../db";
 import { runImport, type ImportOutcome } from "./import";
@@ -42,7 +42,8 @@ export async function saveRecordAction(formData: FormData): Promise<void> {
   const user = await requireUser();
   const entity = String(formData.get("entity") ?? "") as EntryEntity;
   const returnTo = safeReturn(formData.get("returnTo"), "/data-entry");
-  const sheet = entrySheetsFor(user.role).find((s) => s.entity === entity);
+  // These forms belong to a project's page; staff and operations are entered by import or through the assistant.
+  const sheet = entrySheetsFor(user.role).find((s) => s.entity === entity && s.scope === "project");
   if (!sheet) back(returnTo, "err", "Your role cannot enter this kind of record.", entity);
 
   const id = String(formData.get("id") ?? "");
@@ -79,11 +80,11 @@ export async function deleteRecordAction(formData: FormData): Promise<void> {
   const user = await requireUser();
   const entity = String(formData.get("entity") ?? "") as EntryEntity;
   const returnTo = safeReturn(formData.get("returnTo"), "/data-entry");
-  const sheet = entrySheetsFor(user.role).find((s) => s.entity === entity);
+  const sheet = entrySheetsFor(user.role).find((s) => s.entity === entity && s.scope === "project");
   const id = String(formData.get("id") ?? ""), projectId = String(formData.get("projectId") ?? "");
   if (!sheet || entity === "projects" || !UUID.test(id) || !UUID.test(projectId)) back(returnTo, "err", "This record cannot be deleted.", entity);
   try {
-    await withUser(user.id, (q) => deleteRecord(q, entity, id, projectId));
+    await withUser(user.id, (q) => deleteRecord(q, entity as ProjectEntryEntity, id, projectId));
   } catch (err) {
     if (!(err instanceof EntryError)) throw err;
     back(returnTo, "err", err.message, entity);

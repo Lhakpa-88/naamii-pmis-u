@@ -24,7 +24,30 @@ OneDrive workbooks ──read only──▶ agent/sync.mjs ──one workbook, P
 | `contract-list` | A sheet with the columns *Project Code* and *Contract Amount* | Each project's total budget |
 | `staff-plan` | One row per month per project, one column per person (cost charged) and optionally a sheet with *Name* / *Position* | The current month's team, allocation % and monthly cost |
 
+| `staff-roster` | The payroll master: one row per person with name, status, department/project, contract start and end | Who is on staff, whether they are active, the contract end date |
+| `contract-register` | One row per agreement: person, type (EMP/INT/CON), agreement title, start, end, remarks | Position, employment type, earliest start, line manager |
+| `staff-directory` | The HR employee sheet (name, designation, joining date, manager) and optionally a sheet of unit per person | Position, date joined, supervisor, unit |
+| `supervisor-list` | A staff list with a supervisor or PI code per person | Supervisor (codes are spelled out in `staff.supervisorCodes`) |
+| `allocation-report` | One row per person per month per project code with the share of time charged | Project teams and allocation % for the latest posted month |
+| `ops-budget` | A budget sheet with one row per line and one column per month, under section headings | The operations budget per line and month (`sections` says which heading is which category) |
+
 Figures a workbook does not state in one of these layouts can be given per project in the config (`financials`).
+
+### Staff
+
+One staff record is built per person from all staff sources together. Names are compared ignoring titles, case
+and punctuation; other spellings go in `staff.nameAliases`. Where sources disagree the order is: an entry in
+`staff.overrides` (for example a signed amendment that is not in the register yet), then payroll, then the contract
+register — and the disagreement is reported. `staff.units` maps the unit or project label found in a source to a PMIS
+lab code or a unit name such as `Operations`. Individual pay is **not** part of the staff record; it travels only as
+the monthly cost of a project team member when `includeStaffCost` is on, and operations salaries are collapsed into
+one budget line (`collapseTo`).
+
+### Operations and annual accounts
+
+`ops-budget` sources give the budget plan; a fiscal year can be stitched from two workbooks with `from` / `to`.
+Actual operations spending per line and month goes in `operationsActuals` until a ledger export is wired in, and the
+headline figures of the audited statements go in `annualAccounts`.
 
 ## Set up
 

@@ -37,6 +37,15 @@ export const env = {
   get agentUser(): string {
     return (process.env.PMIS_AGENT_USER ?? "data-agent@pmis.internal").trim().toLowerCase();
   },
+  /** Claude API key for the in-app assistant; null (assistant switched off) when none is configured. */
+  get anthropicApiKey(): string | null {
+    const k = (process.env.ANTHROPIC_API_KEY ?? "").trim();
+    return k ? k : null;
+  },
+  /** Claude model the assistant talks to. */
+  get assistantModel(): string {
+    return (process.env.PMIS_ASSISTANT_MODEL ?? "").trim() || "claude-sonnet-5-6";
+  },
   get isProduction(): boolean {
     return process.env.NODE_ENV === "production";
   },

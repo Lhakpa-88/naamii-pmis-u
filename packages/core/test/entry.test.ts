@@ -6,7 +6,7 @@ import {
 
 describe("who may enter what", () => {
   it("lets Finance & Operations enter every sheet", () => {
-    expect(entrySheetsFor("admin").map((s) => s.entity)).toEqual(["projects", "financials", "milestones", "risks", "team"]);
+    expect(entrySheetsFor("admin").map((s) => s.entity)).toEqual(["projects", "financials", "milestones", "risks", "team", "staff", "operations", "accounts"]);
   });
 
   it("limits the Project Lead to the forecast, milestones, risks and team — without budgets, actuals or compensation", () => {

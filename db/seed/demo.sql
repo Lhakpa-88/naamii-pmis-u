@@ -8,6 +8,7 @@
 
 TRUNCATE TABLE
   audit_log, import_errors, import_files, import_runs, column_mappings,
+  annual_accounts, operations_financials, staff,
   project_team_compensation, project_team_members, project_risks, project_milestones,
   project_financials, project_assignments, projects, pi_lab, users, labs, organizations
 RESTART IDENTITY CASCADE;
@@ -255,6 +256,63 @@ INSERT INTO project_team_compensation (team_member_id, monthly_cost, currency) V
   ('50000000-0000-4000-8000-000000000010', 185000, 'NPR'),
   ('50000000-0000-4000-8000-000000000011',  92000, 'NPR'),
   ('50000000-0000-4000-8000-000000000012', 170000, 'NPR');
+
+-- ---------------------------------------------------------------------------
+-- Staff directory — all fictional. Each project team member has a staff record
+-- (linked by name); two people sit in the Operations unit and on no project.
+-- One contract ends soon and one has ended, so the contract flags can be seen.
+-- ---------------------------------------------------------------------------
+INSERT INTO staff (name, position, employment_type, lab_id, unit, joined_on, contract_end, supervisor_name, email, source_file, source_sheet, imported_at, import_status)
+SELECT t.name, t.position, t.kind, l.id, t.unit, t.joined::date, t.until::date, t.supervisor, t.email, 'DEMO staff list.xlsx', 'Staff', now(), 'success'
+FROM (VALUES
+  ('Demo Researcher A1', 'Senior Research Scientist', 'employee', 'DEMO-AIM', NULL,         '2022-03-01', '2027-07-15', NULL,                 'a1.demo@naamii-demo.test'),
+  ('Demo Engineer A2',   'ML Engineer',               'employee', 'DEMO-AIM', NULL,         '2024-01-15', '2027-07-15', 'Demo Researcher A1', NULL),
+  ('Demo Associate A3',  'Research Associate',        'employee', 'DEMO-AIM', NULL,         '2025-02-01', (current_date + 30)::text, 'Demo Researcher A1', NULL),
+  ('Demo Researcher B1', 'Research Scientist',        'employee', 'DEMO-AIM', NULL,         '2023-06-01', '2027-05-31', 'Demo Researcher A1', NULL),
+  ('Demo Engineer B2',   'Optimisation Engineer',     'employee', 'DEMO-AIM', NULL,         '2025-01-01', '2027-12-31', 'Demo Researcher B1', NULL),
+  ('Demo Researcher G1', 'Climate Scientist',         'employee', 'DEMO-CSL', NULL,         '2023-09-01', '2027-08-31', NULL,                 NULL),
+  ('Demo Associate G2',  'Research Associate',        'intern',   'DEMO-CSL', NULL,         '2026-06-01', '2027-05-31', 'Demo Researcher G1', NULL),
+  ('Demo Researcher D1', 'Hydrologist',               'employee', 'DEMO-CSL', NULL,         '2024-04-01', '2027-03-31', 'Demo Researcher G1', NULL),
+  ('Demo Researcher E1', 'Clinical AI Lead',          'employee', 'DEMO-AIS', NULL,         '2021-11-01', '2027-10-31', NULL,                 NULL),
+  ('Demo Engineer E2',   'Embedded ML Engineer',      'employee', 'DEMO-AIS', NULL,         '2024-08-01', '2027-07-31', 'Demo Researcher E1', NULL),
+  ('Demo Associate E3',  'Research Associate',        'employee', 'DEMO-AIS', NULL,         '2025-09-01', '2027-08-31', 'Demo Researcher E1', NULL),
+  ('Demo Engineer Z1',   'Systems Engineer',          'consultant','DEMO-AIS', NULL,        '2024-01-01', (current_date - 60)::text, 'Demo Researcher E1', NULL),
+  ('Demo Officer O1',    'Finance Officer',           'employee', NULL,       'Operations', '2020-07-16', '2027-07-15', NULL,                 NULL),
+  ('Demo Officer O2',    'Admin & HR Officer',        'employee', NULL,       'Operations', '2023-01-02', '2027-07-15', 'Demo Officer O1',    NULL)
+) AS t(name, position, kind, lab, unit, joined, until, supervisor, email)
+LEFT JOIN labs l ON l.code = t.lab;
+
+-- ---------------------------------------------------------------------------
+-- Operations: the institutional budget for the fiscal year (August to July),
+-- with actuals for the months already closed. Fictional NPR amounts.
+-- ---------------------------------------------------------------------------
+INSERT INTO operations_financials (line, financial_period, fiscal_year, category, kind, budget, actual, source_file, source_sheet, imported_at, import_status)
+SELECT t.line, m::date, app.fiscal_year_label(m::date), t.category, t.kind, t.monthly,
+       CASE WHEN m <= date_trunc('month', current_date) - interval '1 month'
+            THEN round(t.monthly * t.spend * (0.94 + ((extract(month FROM m)::int * 7) % 10) / 100.0)) ELSE 0 END,
+       'DEMO operations budget.xlsx', 'Operations', now(), 'success'
+FROM generate_series(date '2026-08-01', date '2027-07-01', interval '1 month') AS m
+CROSS JOIN (VALUES
+  ('Overhead recovered from projects', 'Income',               'income',  900000, 1.02),
+  ('Operations staff',                 'Personnel',            'expense', 420000, 1.00),
+  ('Office rental',                    'Office running costs', 'expense', 140000, 1.00),
+  ('Utilities and internet',           'Office running costs', 'expense',  75000, 1.12),
+  ('Audit and legal',                  'Office running costs', 'expense',  35000, 0.60),
+  ('Meetings and events',              'Activities',           'expense',  30000, 0.85)
+) AS t(line, category, kind, monthly, spend);
+
+INSERT INTO annual_accounts (fiscal_year, line, section, amount, audited, notes, source_file, imported_at, import_status)
+SELECT t.fy, t.line, t.section, t.amount, true, 'DEMO audited statements', 'DEMO audited statements.pdf', now(), 'success'
+FROM (VALUES
+  ('2082/83', 'Total income',                   'income',      98500000),
+  ('2082/83', 'Total expenditure',              'expenditure', 97200000),
+  ('2082/83', 'Surplus for the year',           'result',       1300000),
+  ('2082/83', 'Unrestricted funds at year end', 'funds',        2400000),
+  ('2081/82', 'Total income',                   'income',      81000000),
+  ('2081/82', 'Total expenditure',              'expenditure', 80100000),
+  ('2081/82', 'Surplus for the year',           'result',        900000),
+  ('2081/82', 'Unrestricted funds at year end', 'funds',        1100000)
+) AS t(fy, line, section, amount);
 
 -- ---------------------------------------------------------------------------
 -- Starter column mappings (Excel heading → schema field). Finance/Ops extend

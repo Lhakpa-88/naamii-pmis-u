@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { entrySheetsFor, sheetFor, type EntryEntity } from "@naamii/core";
+import { entrySheetsFor, sheetFor, type EntryEntity, type ProjectEntryEntity } from "@naamii/core";
 import { requireRole } from "@/lib/auth/current-user";
 import { withUser } from "@/lib/db";
 import { loadEntryOptions, loadEntryRows, type EntryRow } from "@/lib/entry/write";
@@ -12,7 +12,7 @@ export const metadata = { title: "Enter project data" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const EMPTY: Record<Exclude<EntryEntity, "projects">, string> = {
+const EMPTY: Record<ProjectEntryEntity, string> = {
   financials: "No monthly figures yet. Add the first month below.",
   milestones: "No milestones yet. Add the first one below.",
   risks: "No risks recorded. Add one below.",
@@ -27,7 +27,7 @@ export default async function ProjectEntryPage({ params, searchParams }: PagePro
   const { ok, err, at } = (await searchParams) as { ok?: string; err?: string; at?: string };
   const user = await requireRole("admin", "project_lead");
   if (!UUID.test(projectId)) notFound();
-  const sheets = entrySheetsFor(user.role);
+  const sheets = entrySheetsFor(user.role).filter((s) => s.scope === "project");
   const returnTo = `/projects/${projectId}/edit`;
 
   // RLS: a project the user may not see does not come back → 404. For a Project
@@ -76,7 +76,7 @@ export default async function ProjectEntryPage({ params, searchParams }: PagePro
               subtitle={`${s.description}${user.role !== "admin" && restricted(s.entity) ? ` ${restricted(s.entity)}: entered by Finance & Operations.` : ""}${s.entity === "financials" ? ` Amounts in ${String(project.currency)}.` : ""}`}
             />
             {at === s.entity ? <div className="pb-4"><EntryNotice ok={ok} err={err} inCard /></div> : null}
-            <RecordEditor sheet={s} rows={rows[s.entity]} projectId={projectId} returnTo={returnTo} emptyText={EMPTY[s.entity]} canDelete={user.role === "admin" || s.entity !== "financials"} />
+            <RecordEditor sheet={s} rows={rows[s.entity]} projectId={projectId} returnTo={returnTo} emptyText={EMPTY[s.entity as ProjectEntryEntity]} canDelete={user.role === "admin" || s.entity !== "financials"} />
           </Card>
         ))}
       </div>
